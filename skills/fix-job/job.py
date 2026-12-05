@@ -31,6 +31,7 @@ PERF = os.path.join(SKILLS, "responsive-qa", "perf.js")
 A11Y = os.path.join(SKILLS, "responsive-qa", "a11y.js")
 ANALYTICS = os.path.join(SKILLS, "forms-and-leads", "analytics.js")
 SECURITY = os.path.join(SKILLS, "security-pass", "security.js")
+EXPOSURE = os.path.join(SKILLS, "security-pass", "exposure.js")
 SEO = os.path.join(SKILLS, "seo-complete", "seo.js")
 MAIL = os.path.join(SKILLS, "forms-and-leads", "mail.py")
 ROLLBACK = os.path.join(HERE, "rollback.py")
@@ -50,7 +51,8 @@ JOB_TYPES = {
         "stages": ["recon", "diagnose", "report", "close"],
         # security reads only, and a key left in a new client's bundle is the
         # most valuable thing there is to find on day one.
-        "checks": ["recon", "launch", "responsive", "security"],
+        "checks": ["recon", "launch", "responsive", "security",
+                   "exposure"],
         "gate": False, "strict": False,
         "what": "a new client: find out what exists before touching anything",
     },
@@ -59,7 +61,7 @@ JOB_TYPES = {
         # rollback is a precondition of the launch rather than a measurement
         # of the site, which is why it belongs to this type alone.
         "checks": ["launch", "responsive", "parity", "security", "rollback",
-                   "seo", "mail"],
+                   "seo", "mail", "exposure"],
         "gate": True, "strict": True,
         "what": "the launch gate: nothing ships with a blocker standing",
     },
@@ -79,7 +81,7 @@ JOB_TYPES = {
     "watch": {
         "stages": ["diagnose", "report"],
         "checks": ["launch", "responsive", "perf", "a11y", "analytics",
-                   "security", "seo", "mail"],
+                   "security", "seo", "mail", "exposure"],
         "gate": False, "strict": False,
         "what": "a site that is already live: has anything broken since last time",
     },
@@ -213,6 +215,31 @@ def run_security(url, out):
         return {"error": "security.json unreadable: %s" % e}
 
 
+def run_exposure(url, out):
+    """What a request with no login can read. See security-pass/SKILL.md.
+
+    Separate from run_security because the question is different: security.js
+    reads what the server sent to the browser, this reads what the server will
+    hand to anybody who asks without logging in. A launch gate that checks the
+    headers and never checks whether the customer table answers a public
+    request is a gate with a hole in the middle of it.
+    """
+    if not os.path.isfile(EXPOSURE):
+        return {"error": "exposure.js not found"}
+    try:
+        subprocess.run(["node", EXPOSURE, url, "--out", out],
+                       capture_output=True, text=True, timeout=420)
+    except Exception as e:
+        return {"error": "exposure.js could not run: %s" % e}
+    f = os.path.join(out, "exposure.json")
+    if not os.path.isfile(f):
+        return {"error": "exposure.js produced no exposure.json"}
+    try:
+        return json.loads(io.open(f, encoding="utf-8").read())
+    except Exception as e:
+        return {"error": "exposure.json unreadable: %s" % e}
+
+
 def run_mail(domain):
     """Will the client's mail authenticate. Takes a domain, not a URL."""
     if not os.path.isfile(MAIL):
@@ -301,6 +328,36 @@ def rollback_problems(data):
     if not out:
         out.append("plan: executable as written, verified %s"
                    % ((data.get("plan") or {}).get("verified_on") or "?"))
+    return out
+
+
+def exposure_problems(data):
+    """BLOCKER and MAJOR only, then counted lines for the weekly diff.
+
+    The counted lines are the point of running this weekly. A table that was
+    refused last week and answers this week is the single most useful thing a
+    watch job can tell anybody, and it would be invisible if only findings were
+    carried: an open table and a closed one both produce one line each.
+    """
+    if not isinstance(data, dict) or data.get("error"):
+        return ["exposure: %s" % (data or {}).get("error", "did not run")]
+    out = []
+    for f in data.get("findings") or []:
+        if f.get("sev") in ("BLOCKER", "MAJOR"):
+            out.append("%s: %s" % (f.get("sev"), f.get("title")))
+    tables = data.get("tables") or []
+    if tables:
+        by = {}
+        for t in tables:
+            by[t.get("state") or "unmeasured"] = by.get(t.get("state")
+                                                        or "unmeasured", 0) + 1
+        out.append("counted: %d table(s) asked, %s"
+                   % (len(tables),
+                      ", ".join("%d %s" % (v, k) for k, v in sorted(by.items()))))
+    elif (data.get("dataApi") or {}).get("origin"):
+        out.append("counted: a Data API was found and not probed")
+    else:
+        out.append("counted: no browser-side database client found")
     return out
 
 
@@ -512,6 +569,8 @@ def snapshot(job, label):
                 if "analytics" in wants else None)
         f_sec = (ex.submit(run_security, url, os.path.join(out, "security"))
                  if "security" in wants else None)
+        f_exp = (ex.submit(run_exposure, url, os.path.join(out, "exposure"))
+                 if "exposure" in wants else None)
         f_rb = (ex.submit(run_rollback, job["project"])
                 if "rollback" in wants else None)
         f_seo = (ex.submit(run_seo, url, os.path.join(out, "seo"))
@@ -531,6 +590,7 @@ def snapshot(job, label):
         a11y_data = f_a11y.result() if f_a11y else None
         an_data = f_an.result() if f_an else None
         sec_data = f_sec.result() if f_sec else None
+        exp_data = f_exp.result() if f_exp else None
         rb_data = f_rb.result() if f_rb else None
         seo_data = f_seo.result() if f_seo else None
         mail_data = f_mail.result() if f_mail else None
@@ -548,12 +608,13 @@ def snapshot(job, label):
         "a11y": a11y_problems(a11y_data) if f_a11y else [],
         "analytics": analytics_problems(an_data) if f_an else [],
         "security": security_problems(sec_data) if f_sec else [],
+        "exposure": exposure_problems(exp_data) if f_exp else [],
         "rollback": rollback_problems(rb_data) if f_rb else [],
         "seo": seo_problems(seo_data) if f_seo else [],
         "mail": mail_problems(mail_data) if f_mail else [],
         "ran": [k for k in ("launch", "responsive", "parity", "recon",
                             "perf", "a11y", "analytics", "security",
-                            "rollback", "seo", "mail")
+                            "exposure", "rollback", "seo", "mail")
                 if k in wants],
         "qa_dir": out,
         "raw_launch": check_txt,
@@ -585,8 +646,13 @@ def blockers(snap):
     # those means the client's mail is broken or unauthenticated the moment the
     # site goes live, and the enquiry form is the thing being launched.
     mail = [l for l in (snap.get("mail") or []) if l.startswith("BLOCKER")]
+    # And the exposure pass. A directory listing or a user list is MAJOR and
+    # does not hold a launch. A table that answers a request with no login
+    # does, every time: that is the client's own records being served to
+    # anybody who asks, and there is no version of shipping it that is fine.
+    exp = [l for l in (snap.get("exposure") or []) if l.startswith("BLOCKER")]
     return ((snap.get("launch") or []) + (snap.get("responsive") or [])
-            + sec + rb + seo + mail)
+            + sec + rb + seo + mail + exp)
 
 
 def digest(snap, title):
@@ -603,6 +669,7 @@ def digest(snap, title):
                       ("a11y", "Accessibility"),
                       ("analytics", "Analytics"),
                       ("security", "Security"),
+                      ("exposure", "What is readable with no login"),
                       ("rollback", "Rollback plan"),
                       ("seo", "SEO"),
                       ("mail", "Mail authentication")):

@@ -100,15 +100,24 @@ identically in a job file and mean opposite things.
 
 ## golive: the launch gate
 
-Runs what `fix` runs, plus the security pass, and **close refuses while a
-blocker is standing** and exits non-zero. A launch gate that waves things
-through is not a gate.
+Runs what `fix` runs, plus the security pass and the exposure pass, and
+**close refuses while a blocker is standing** and exits non-zero. A launch gate
+that waves things through is not a gate.
 
 What holds a launch is deliberately narrow: no https, an invalid certificate,
 active mixed content, a form posting in the clear, a readable `.env`, a key
-shipped into the bundle, and no way back. A missing Content-Security-Policy is
-reported and does not hold the launch. A gate that refuses to open for the
-normal state of the web is a gate people learn to force.
+shipped into the bundle, a database table that answers a request with no login,
+and no way back. A missing Content-Security-Policy is reported and does not hold
+the launch. Nor does a directory listing or a CMS user list, which are both
+real and neither is worth refusing a launch over. A gate that refuses to open
+for the normal state of the web is a gate people learn to force.
+
+The table one is the newest and the least obvious. The headers can be perfect
+while the client's own records are being served to anybody who asks, because a
+site built on a hosted database publishes a browser key in every page by design
+and that key is safe only while row level security is on. See `security-pass`
+for what the pass does and does not reach, and for the part of that boundary
+only the account owner can test.
 
 ### The way back
 

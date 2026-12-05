@@ -88,10 +88,13 @@ def main():
              "seo": {"findings": [], "counts": {"pages read": 4,
                                                 "internal links checked": 20,
                                                 "internal links broken": 0}},
-             "mail": {"findings": [], "lookups": {"count": 3}}}
+             "mail": {"findings": [], "lookups": {"count": 3}},
+             "exposure": {"findings": [], "tables": [], "dataApi": {},
+                          "robots": {"hasFile": True, "named": []}}}
     job.run_check = lambda d: state["launch"]
     job.run_rqa = lambda u, o: state["rqa"]
     job.run_security = lambda u, o: state["security"]
+    job.run_exposure = lambda u, o: state["exposure"]
     job.run_rollback = lambda p: state["rollback"]
     job.run_seo = lambda u, o: state["seo"]
     job.run_mail = lambda d: state["mail"]
@@ -291,6 +294,54 @@ def main():
        not any(l.startswith("BLOCKER") and "surface:" in l
                for l in j["snapshots"]["before"]["security"]),
        "blockers() keys off that prefix")
+
+    # --- what is readable with no login -----------------------------------
+    # The whole reason this check is in the gate: headers can be perfect while
+    # the customer table answers anybody who asks. These two cases have to
+    # grade differently or the gate is either useless or unusable.
+    ok("intake, golive and watch all ask for the exposure pass",
+       all("exposure" in job.JOB_TYPES[t]["checks"]
+           for t in ("intake", "golive", "watch")))
+    ok("fix and drop do not, because it is not their question",
+       not any("exposure" in job.JOB_TYPES[t]["checks"] for t in ("fix", "drop")))
+
+    ok("a table readable with no login holds the launch",
+       job.blockers({"exposure": [
+           "BLOCKER: Table `customers` is readable with no login at all"]})
+       == ["BLOCKER: Table `customers` is readable with no login at all"])
+    ok("a directory listing is reported and does not hold the launch",
+       job.blockers({"exposure": ["MAJOR: A directory is being listed: /up/"]})
+       == [], "a gate that blocks on every major gets forced")
+
+    rows = job.exposure_problems({
+        "findings": [{"sev": "BLOCKER", "title": "Table `c` is readable"},
+                     {"sev": "MAJOR", "title": "The CMS hands over its user list"},
+                     {"sev": "NOTE", "title": "Nothing is refusing AI crawlers"}],
+        "tables": [{"name": "c", "state": "open"}, {"name": "p", "state": "empty"},
+                   {"name": "s", "state": "closed"}],
+        "dataApi": {"origin": "https://ab.supabase.co", "probed": True}})
+    ok("blockers and majors are carried, notes are not",
+       any(r.startswith("BLOCKER") for r in rows)
+       and any(r.startswith("MAJOR") for r in rows)
+       and not any("AI crawlers" in r for r in rows))
+    ok("the table states are counted for the weekly diff",
+       any(r.startswith("counted:") and "3 table(s) asked" in r for r in rows),
+       "an open table and a closed one both produce one line, so the count "
+       "is the only thing that shows a change")
+    ok("no counted line starts with BLOCKER",
+       not any(r.startswith("BLOCKER") and r.startswith("counted") for r in rows))
+
+    ok("no database client is said rather than left blank",
+       job.exposure_problems({"findings": [], "tables": [], "dataApi": {}})
+       == ["counted: no browser-side database client found"])
+    ok("a Data API found and not probed says so",
+       job.exposure_problems({"findings": [], "tables": [],
+                              "dataApi": {"origin": "https://x.example"}})
+       == ["counted: a Data API was found and not probed"])
+    ok("a pass that did not run is reported as not run, never as clean",
+       job.exposure_problems({"error": "exposure.js not found"})
+       == ["exposure: exposure.js not found"]
+       and job.exposure_problems(None) == ["exposure: did not run"])
 
     # --- golive and the way back ------------------------------------------
     # A launch with no way back is the one that cannot be undone at 7pm on a

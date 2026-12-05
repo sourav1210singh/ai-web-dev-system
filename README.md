@@ -5,7 +5,7 @@ with a system that carries what every project already knows, checks its own
 work before it claims anything, and refuses to ship the things that make a site
 look AI-made.
 
-This repository is that system: 25 skills, one agent, four hooks and 28 tools,
+This repository is that system: 25 skills, one agent, four hooks and 29 tools,
 all built out of real client work and the mistakes it produced.
 
 ---
@@ -161,6 +161,7 @@ impressions. `scaffold.py` is the exception: it builds.
 | `preflight.py` | Before a demo goes to GitHub: secrets, `.gitignore`, dashes in visible content, clean tree, and that the production build passes |
 | `clog.py` | Add to and search the client log |
 | `security.js` | Loads the page in a real browser and reads what the server actually sent: transport headers, cookies, every subresource and every script body, plus the short fixed list of files that must never be reachable. Tells the four Supabase key types apart, so the two that are meant to be public are not reported as leaks |
+| `exposure.js` | What a request with no login can read, and therefore what an AI handed the link can read. Which of the site's own tables answer a request carrying only the key it publishes in every page, whether the CMS hands over its user list, whether a directory is being listed, and whether anything is really refusing AI crawlers or only `robots.txt` says so. It asks by HEAD request, so the protocol itself guarantees no row can come back, and it never guesses a name: every table came from the site's own JavaScript |
 | `seo.js` | Reads the **raw** HTML for everything that must be server-rendered and the **rendered** DOM for what a visitor sees, because one fetch cannot answer both. Finds soft 404s first and then refuses to report link status at all if the site answers 200 for everything |
 | `copy.py` | The dash rule in every form it is stored in, filler vocabulary in two tiers, placeholders that were never replaced, and three measures reported as signals with no threshold because there is no honest cut-off |
 | `mail.py` | Will the client's mail authenticate, or quietly land in spam. SPF, DKIM and DMARC, with the SPF DNS lookups counted recursively against the limit of ten that makes it fail entirely |
@@ -318,11 +319,11 @@ what the skill is for.
 
 ## Status
 
-In daily use: 25 skills, one agent, 28 tools and four hooks. The hooks are
+In daily use: 25 skills, one agent, 29 tools and four hooks. The hooks are
 session start, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,458 checks across 32 test suites, all passing**, plus a full-file verifier
+**1,588 checks across 33 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

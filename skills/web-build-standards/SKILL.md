@@ -1,6 +1,6 @@
 ---
 name: web-build-standards
-description: The house defaults for every website built or changed here. Smooth scroll with Lenis, motion instead of a flat page, the small-phone overflow fixes, hero that fits the screen, no AI-tell punctuation or styling, SEO basics at build time, and forms that actually submit. Ships a scaffold that already meets all of it and is tested against the SEO, accessibility and security passes. Apply these without being asked on any new site, page, section or redesign, in Lovable, WordPress, Webflow, Next or plain HTML. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", or any request that produces front-end output.
+description: The house defaults for every website built or changed here. Smooth scroll with Lenis, motion instead of a flat page, the small-phone overflow fixes, hero that fits the screen, no AI-tell punctuation or styling, SEO basics at build time, and forms that actually submit. Ships a scaffold that already meets all of it and is tested against the SEO, accessibility and security passes. Carries the security rules an AI builder gets wrong by default, row level security on every table, authorisation on the server rather than in the page, only the columns the page renders, no secret key in the browser, edge functions that check the caller, and nothing user-supplied rendered as markup or built into a query, plus the prompt to send with a new build and the two-phase audit prompt for a site that was already built this way. A prompt to the builder works; a prompt on the page does not, and a prompt is a claim until exposure.js measures it. Apply these without being asked on any new site, page, section or redesign, in Lovable, WordPress, Webflow, Next or plain HTML. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", or any request that produces front-end output.
 ---
 
 # House build standards
@@ -331,7 +331,176 @@ completed on mobile.
 
 ---
 
-## 6. Per stack
+## 6. It must not be built as a data leak
+
+Everything above is about how the site looks and behaves. This one is about what
+it hands over, and it is the only standard here whose failure costs the client
+something they cannot undo.
+
+The worry arrives in the wrong shape, so get the shape right first. It arrives
+as "put a prompt on the website so an AI cannot extract confidential data".
+**A prompt on the page cannot do that**, and `security-pass` carries the long
+version of why: a page is data to the model reading it, not instruction, and
+anything served to a request with no login is already public to every browser
+and scraper, not just to AI.
+
+**A prompt to the builder is a different thing and it does work.** That is the
+one below. It is the difference between asking the finished site to refuse and
+telling the thing that writes it what to write.
+
+### The rules, in the order they actually get broken
+
+These are written for a React app on a hosted database, because that is what an
+AI builder produces, and almost every one of them is something a prompt-built
+site gets wrong by default rather than by accident.
+
+1. **Authorisation belongs on the server, per request, per record.** A hidden
+   menu item is not a control. A page that only fetches the signed-in user's
+   rows is not a control either, because the next person sends the request
+   themselves with somebody else's id in it. The database has to refuse it.
+2. **Row level security on, with a policy, on every table, before any real data
+   goes in.** The browser key is published in every page the site serves, on
+   purpose, because that is how the browser talks to the data. That key is safe
+   only while RLS is on. Where it is not, the key in the page is the whole
+   table. This is the single most common real hole in an AI-built site.
+3. **Return only the columns the page renders.** `select('*')` on a customers
+   table ships the email, the phone number and the internal notes to the
+   browser so a template can print the first name. An assistant reads the
+   response, not the screen. Name the columns.
+4. **A secret key never reaches the browser.** `service_role` and
+   `sb_secret_...` live in a server environment variable or an edge function
+   and nowhere else. Anything prefixed `VITE_` or `NEXT_PUBLIC_` is published
+   by definition, whatever it is called.
+5. **An edge function has to check who is calling it.** One that holds the
+   service key and does not verify the caller's token is a public admin API
+   with extra steps.
+6. **Nothing a user typed is ever rendered as markup or built into a query.**
+   No `dangerouslySetInnerHTML` or `innerHTML` with anything that came from a
+   person, a URL, a form or a database row somebody else can write to.
+   Parameterised queries only, never SQL assembled from strings. This is the
+   code injection half of the worry and it is a build-time decision.
+7. **Uploads are restricted and not executable.** Type and size checked on the
+   server rather than in the picker, stored in a private bucket with signed
+   URLs when they are not meant to be public, and served from somewhere that
+   cannot run them.
+8. **Ship the headers.** The scaffold already carries a real
+   Content-Security-Policy, HSTS, `nosniff`, `frame-ancestors 'none'` and
+   `form-action 'self'` in both `_headers` and `vercel.json`. Those turn an
+   injected tag from a breach into a blocked request, so do not loosen the CSP
+   to make a third-party script work without saying so.
+9. **Nothing genuinely confidential goes on a public URL at all.** Not
+   obscured, not unlinked, not left out of the sitemap, not behind a path that
+   is hard to guess. Behind the login, with rule 1 enforcing it.
+
+### A prompt is a claim until something measures it
+
+This matters more than the wording of the prompt. Lovable saying "done" is a
+claim, which `lovable-prompting` already says, and a security prompt is the
+worst possible place to accept one. So the order is always:
+
+1. Send the prompt.
+2. Run `exposure.js` from `security-pass` against the live URL. It asks, with no
+   login, which of the site's own tables answer a request carrying only the
+   published key. That is the measurement the prompt was for.
+3. Run `security.js` too, which catches a secret key that reached the bundle.
+4. Rules 1 and 5 cannot be measured from outside, because they need two real
+   accounts. `security-pass` carries the four-step procedure for the account
+   owner, and the report says plainly that it was not covered.
+
+A site that was prompted and never measured is in exactly the state it was in
+before the prompt, as far as anybody knows.
+
+### The prompt for a new build
+
+Goes with every new site, alongside the look and SEO instructions rather than
+instead of them. Paste it as its own prompt, not merged into the build prompt,
+so the answer to "did it do this" is separable.
+
+```
+Security rules for this project. Apply them to every table, route, query and
+upload you create from now on, including ones added in later prompts.
+
+1. Enable row level security on every table in the public schema, and write a
+   policy for each one, before any real data goes in. A table with RLS off is
+   readable by anyone holding the publishable key, and that key is in every
+   page this site serves.
+2. Every read and write of a row that belongs to a user must be restricted by
+   that user's id in a policy on the database, not only by a filter in the
+   query. Assume the request will be sent by hand with someone else's id in it.
+3. In every select, name the columns the page actually renders. Do not use
+   select('*') on any table holding personal data.
+4. The service role key and any secret key must never appear in client code or
+   in any variable prefixed VITE_ or NEXT_PUBLIC_. If something needs one, put
+   it in an edge function.
+5. Every edge function must verify the caller's auth token and reject the
+   request when it is missing or invalid, before doing anything else.
+6. Never pass user-supplied text to dangerouslySetInnerHTML or innerHTML, and
+   never build a SQL string from it. Use parameters.
+7. For file uploads, check type and size on the server, and use a private
+   bucket with signed URLs unless the files are meant to be public.
+8. Do not loosen the Content-Security-Policy, and do not remove any security
+   header, to make a third-party script work. Tell me instead.
+
+Tell me in one short list which of these you had to change something to meet,
+and which were already true. Name the tables you enabled RLS on.
+
+Make the changes and stop. Do not run tests or curl commands. Do not poll the
+backend. Do not write a report.
+
+If this cannot be done as described, stop and say so in one sentence.
+```
+
+### The prompt for a site that was already built
+
+Two phases, deliberately. A single prompt that audits and fixes at once rewrites
+things nobody asked about and spends the budget proving it. Phase one is
+read-only and cheap. Read the project through the Lovable MCP first, free,
+before either of them.
+
+Phase one, which changes nothing:
+
+```
+Read-only audit. Change no files and no database settings in this prompt.
+
+Report, as a short list and nothing else:
+
+1. Every table in the public schema, and for each one: is row level security
+   enabled, and does at least one policy exist.
+2. Every table holding personal data that is read with select('*').
+3. Every place a service role key or a secret key appears in client code, or in
+   a variable prefixed VITE_ or NEXT_PUBLIC_.
+4. Every edge function, and for each one: does it verify the caller's auth
+   token before doing anything else.
+5. Every use of dangerouslySetInnerHTML or innerHTML, and whether what it
+   renders can contain text a user supplied.
+6. Every storage bucket, and whether it is public or private.
+
+Report and stop. Change nothing. Do not run tests or curl commands. Do not poll
+the backend. Do not write a summary beyond the list.
+```
+
+Then one fix prompt per item, naming the item and the table. Not all of them at
+once. Reading the audit and deciding the order is the user's call, and item 1 is
+almost always first.
+
+Before phase one, run `exposure.js` against the live site yourself. It answers
+part of question 1 from outside, with no login and no credits, and it does it
+without trusting the builder's own account of its work. Where the two disagree,
+the outside measurement is the one to believe.
+
+### What this does not reach
+
+Say it when handing anything over, because the gap between what was checked and
+what a client hears is where trust goes. The rules above are build-time
+instructions and the two passes measure the outside. Neither reaches: whether
+one signed-in user can read another's data, the database's own policies as
+opposed to whether RLS is switched on, known vulnerabilities in the project's
+dependencies, or anything on a page the passes were not pointed at. None of it
+is a penetration test.
+
+---
+
+## 7. Per stack
 
 **Lovable / React / Next:** Lenis, framer-motion, Tailwind, shadcn all apply
 directly. Read the code free through the Lovable MCP before spending credits,
@@ -360,3 +529,7 @@ components, and shared classes need combo classes rather than edits.
 7. Screenshots taken at 390, 768 and 1440 and actually looked at
 8. `look.js` has run against your own build and its majors are fixed, so the
    page is not flat, not a shadow ladder, and not carrying fourteen font sizes
+9. `security.js` and `exposure.js` have run against the live URL and no blocker
+   is standing, so no key reached the bundle and no table answers a request
+   with no login. The security prompt having been sent is not this check: a
+   prompt is a claim until something measures it

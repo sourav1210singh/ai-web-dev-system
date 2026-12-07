@@ -119,6 +119,24 @@ hash first.
 | Static-file handler ordering | A file served at the exact path answers before the route does, so the "correct" generated file is never reached. |
 | First navigation away from a dynamic route throwing | Arriving is fine, clicking away throws. A pasted URL works and a click does not, because a fresh load only hydrates. |
 
+## The security prompt is a separate prompt
+
+A site an AI built gets the data layer wrong by default, not by accident: row
+level security left off, `select('*')` on a customers table, a secret key in a
+`VITE_` variable, an edge function that never checks who is calling it.
+`web-build-standards` section 6 carries the rules, the prompt to send with a new
+build, and a two-phase audit prompt for a project that was already built this
+way. Phase one is read-only, so it costs almost nothing and changes nothing.
+
+Send it as its own prompt rather than folding it into a build prompt, for the
+usual reason: one concern per prompt, so the answer to "did it do this" is
+separable. And because this is security, the rule in **Verify it yourself
+afterwards** below is not optional here. Run `exposure.js` against the live URL
+after the prompt lands. It asks, with no login, which of the site's own tables
+answer a request carrying only the key the site publishes in every page. Where
+that disagrees with what the agent reported, the outside measurement is the one
+to believe.
+
 ## Scope lines that have earned their place
 
 Copy these into prompts when they apply:

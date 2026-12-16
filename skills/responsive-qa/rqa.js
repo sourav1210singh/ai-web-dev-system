@@ -191,6 +191,7 @@ function auditInPage(isMobile) {
     }
     if (tiny > 5) add("MINOR", "text-too-small", `${tiny} text nodes render below 12px in total.`);
 
+
     // 7. fixed overlays eating the screen
     for (const el of document.querySelectorAll("body *")) {
       const s = getComputedStyle(el);
@@ -202,6 +203,53 @@ function auditInPage(isMobile) {
             `A fixed element covers ${Math.round(share * 100)}% of the screen.`, el);
     }
   }
+
+  // Outside the isMobile branch above, deliberately. The first version of
+  // this check sat inside it, so it ran at 360 and 390 only. It fired on a
+  // real page straight away, which read as working, and the 2560px overlap
+  // it had been written to catch was never looked at. A check that reports
+  // something is not a check that reports the thing you asked it for.
+  // 6b. text printed on top of other text.
+  //
+  // This was added after a page this very tool reported clean, with exit 0 and
+  // two MINOR findings, turned out to have a 56px heading printed straight
+  // through a paragraph at 2560px. The screenshot showed it plainly. Nothing
+  // here looked, because every check above asks about ONE element: is it off
+  // the side, is it too small, is it tappable. Overlap is a question about a
+  // PAIR, and there was no question of that shape in the file at all.
+  //
+  // Only leaf text boxes, so a paragraph inside its own section is not a
+  // finding, and only a real intersection on both axes: 4px of slack absorbs
+  // sub-pixel rounding and the normal overhang of a descender or an italic.
+  const texts = [];
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.childElementCount || !el.textContent.trim() || !visible(el)) continue;
+    const s2 = getComputedStyle(el);
+    // Deliberately out of the flow and placed on purpose: a caption over an
+    // image, a badge on a card. Flagging those would make this noise.
+    if (s2.position === "absolute" || s2.position === "fixed") continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) texts.push({ el, r });
+  }
+  let laps = 0;
+  for (let i = 0; i < texts.length && laps < 40; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const A = texts[i].r, B = texts[j].r;
+      const ox = Math.min(A.right, B.right) - Math.max(A.left, B.left);
+      const oy = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+      if (ox <= 4 || oy <= 4) continue;
+      laps++;
+      if (laps <= 6)
+        add("BLOCKER", "text-overlap",
+            `Text is printed on top of other text: "${texts[i].el.textContent.trim().slice(0, 40)}" `
+            + `and "${texts[j].el.textContent.trim().slice(0, 40)}" `
+            + `share ${Math.round(ox)}x${Math.round(oy)}px of the same space.`,
+            texts[i].el);
+      break;   // one finding per element, not one per pair it touches
+    }
+  }
+  if (laps > 6)
+    add("BLOCKER", "text-overlap", `${laps} pieces of text overlap other text in total.`);
 
   // 8. hero should fit the first screen (standing rule on PPC landing pages)
   const hero = document.querySelector(

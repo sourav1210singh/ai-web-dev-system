@@ -269,7 +269,17 @@ section h2 { font-size: var(--text-lg); margin: 0 0 calc(var(--unit) * 2); font-
    past a 390px viewport, which is the same thing a real figure like
    "2,400 jobs" would do. */
 .figure { font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1; font-weight: 700;
-          letter-spacing: -0.02em; }
+          letter-spacing: -0.02em;
+          /* A stat sits in a quarter-width grid cell. One long unbreakable
+             value, the shipped PLACEHOLDER among them, is wider than that cell
+             and an inline span simply runs out of it and prints over the text
+             in the next column. Caught by looking at the 2560px screenshot:
+             rqa.js had reported the page clean. display:block so it takes the
+             cell's width, and anywhere so a long value breaks rather than
+             escaping. min-width:0 on the item because a grid child's automatic
+             minimum is its content, which would widen the track instead. */
+          display: block; overflow-wrap: anywhere; min-width: 0; }
+.stats > * { min-width: 0; }
 .figure + span { color: var(--muted); }
 
 .media { overflow: hidden; border-radius: var(--radius); }

@@ -37,8 +37,29 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <div class="CLASS"></div>
 </body></html>`;
 
+// Two words printed through each other, the way a figure too wide for its
+// grid cell runs into the text beside it. A negative margin rather than
+// absolute positioning on purpose: absolutely positioned text is usually
+// placed over something deliberately, and rqa.js skips it for that reason, so
+// a fixture built that way would prove nothing about the check that ships.
+const OVERLAP_PAGE = `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlap</title><style>
+ body{margin:0;font-family:Arial,sans-serif;background:#fff}
+ .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:400px}
+ .figure{font-size:56px;font-weight:700;white-space:nowrap}
+ .hint{font-size:16px;margin:0}
+</style></head><body>
+<div class="row"><div><span class="figure">PLACEHOLDER</span></div>
+<div><p class="hint">This paragraph sits under the figure beside it.</p></div></div>
+</body></html>`;
+
 function serve() {
   const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/overlap")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end(OVERLAP_PAGE);
+    }
     const cls = req.url.startsWith("/wide") ? "wide"
               : req.url.startsWith("/mid") ? "mid" : "ok";
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -88,6 +109,48 @@ function run(script, args, cwd) {
        cbw.split(",").some((w) => Number(w) >= 2000), cbw.trim());
 
     // --- rqa against a fault that only some widths can see ----------------
+    // --- text printed on top of other text --------------------------------
+    // This check exists because rqa.js passed a real page, with exit 0 and two
+    // MINOR findings, that had a 56px heading printed straight through a
+    // paragraph. The screenshot showed it at a glance. Every check in the file
+    // asked about one element at a time, and overlap is a question about a
+    // pair, so there was nothing of that shape to ask.
+    const lapOut = path.join(tmp, "overlap");
+    const lr = await run("rqa.js", [base + "/overlap", "--out", lapOut,
+                                    "--widths", "1440"]);
+    const lapFile = path.join(lapOut, "findings.json");
+    ok("rqa.js ran against the overlapping page", fs.existsSync(lapFile),
+       lr.out.slice(-160));
+    if (fs.existsSync(lapFile)) {
+      const d = JSON.parse(fs.readFileSync(lapFile, "utf8"));
+      const f = (d.viewports || []).flatMap((v) => v.findings || []);
+      const lap = f.filter((x) => x.kind === "text-overlap");
+      ok("text printed over other text is found at all", lap.length > 0,
+         f.map((x) => x.kind).join() || "no findings at all");
+      ok("and it is a blocker, because a page cannot ship looking like that",
+         lap.every((x) => x.sev === "BLOCKER"), lap.map((x) => x.sev).join());
+      ok("the finding names both pieces of text, so it can be found on the page",
+         lap.some((x) => /PLACEHOLDER/.test(x.msg) && /paragraph/.test(x.msg)),
+         (lap[0] || {}).msg);
+      ok("it says how much space they share, rather than just that they touch",
+         lap.some((x) => /\d+x\d+px/.test(x.msg)), (lap[0] || {}).msg);
+      ok("one finding per element, not one per pair it happens to touch",
+         lap.length <= 2, lap.length);
+    }
+    // The other direction, which is the half that makes it worth having: an
+    // ordinary page must not light this up. A detector that fires on normal
+    // nesting would be turned off within a day.
+    const okOut = path.join(tmp, "nolap");
+    await run("rqa.js", [base + "/ok", "--out", okOut, "--widths", "1440"]);
+    const okFile = path.join(okOut, "findings.json");
+    if (fs.existsSync(okFile)) {
+      const d2 = JSON.parse(fs.readFileSync(okFile, "utf8"));
+      const f2 = (d2.viewports || []).flatMap((v) => v.findings || []);
+      ok("an ordinary page reports no overlap at all",
+         !f2.some((x) => x.kind === "text-overlap"),
+         f2.filter((x) => x.kind === "text-overlap").map((x) => x.msg)[0]);
+    }
+
     const rqaOut = path.join(tmp, "rqa");
     const r = await run("rqa.js", [base + "/wide", "--out", rqaOut,
                              "--widths", "390,2560"]);

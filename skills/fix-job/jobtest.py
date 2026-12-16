@@ -4,7 +4,7 @@
 The two network checks are stubbed, so this tests the state machine and the
 before/after comparison rather than the internet.
 """
-import importlib.util, io, os, shutil, sys, tempfile
+import importlib.util, io, os, re, shutil, sys, tempfile
 from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -644,6 +644,31 @@ def main():
     ok("watch has no apply stage, because it changes nothing",
        "apply" not in job.JOB_TYPES["watch"]["stages"])
     ok("watch has no gate", job.JOB_TYPES["watch"]["gate"] is False)
+
+    # ---------------------------------------------------- build is a job too
+    B = job.JOB_TYPES["build"]
+    ok("build exists, so making a site is a job and not a loose task",
+       B["what"].startswith("a new site"))
+    ok("build is gated and strict: a site with a blocker standing is not built",
+       B["gate"] is True and B["strict"] is True)
+    ok("build applies, unlike the read-only types",
+       "apply" in B["stages"] and "verify" in B["stages"])
+    ok("build looks at the page as a visitor would, not only at the code",
+       all(c in B["checks"] for c in ("responsive", "perf", "a11y")))
+    ok("build checks what a stranger can read out of it",
+       "exposure" in B["checks"] and "security" in B["checks"])
+    ok("every check a build names is a check this file can actually run",
+       all(c in job.CHECK_NAMES for c in B["checks"]),
+       [c for c in B["checks"] if c not in job.CHECK_NAMES])
+    # And CHECK_NAMES itself is derived from the snapshot code, not trusted:
+    # a hand-kept list of what a tool can do goes stale and then a type names a
+    # check that runs nothing and reports no problems, which reads as a pass.
+    _src = io.open(job.__file__, encoding="utf-8").read()
+    _blk = _src.split("snap = {", 1)[1].split("\n    }", 1)[0]
+    _real = (set(re.findall(r'^\s{8}"([a-z0-9]+)":', _blk, re.M))
+             - {"taken", "ran"})   # when and which, not what was found
+    ok("CHECK_NAMES matches the checks the snapshot really builds",
+       _real == set(job.CHECK_NAMES), sorted(_real ^ set(job.CHECK_NAMES)))
 
     bad = RESULTS.count(False)
     print("\n%d/%d checks passed" % (len(RESULTS) - bad, len(RESULTS)))

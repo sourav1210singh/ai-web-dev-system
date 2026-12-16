@@ -15,7 +15,7 @@ signing in as somebody else.
                                  folder that is already a project
 
 Three things are installed: the skills and agents, the context system that
-records each session beside the projects, and the four hooks that run them.
+records each session beside the projects, and the five hooks that run them.
 Every path is worked out from where this file actually is, so a clone to
 another machine or another folder needs no editing.
 """
@@ -184,7 +184,7 @@ def install_rules(apply_it):
 
 
 def register_hooks():
-    """Put the four hooks in ~/.claude/settings.json.
+    """Put the five hooks in ~/.claude/settings.json.
 
     Handed to the installer that already owns that file: it backs the settings
     up, merges by tag so hooks belonging to anything else survive, and writes
@@ -242,6 +242,15 @@ def files_of(name):
 
 
 def status():
+    """What is installed, and whether it has drifted. Returns an exit code.
+
+    It used to return None, so `sys.exit(main() or 0)` made this command exit 0
+    while printing "out of date" against every skill and "NONE REGISTERED" for
+    the hooks. Nothing could gate on it, the drift note in the skill router
+    points the user straight at it, and the claim gate counts running it as
+    having checked something: a check whose exit code is fixed at 0 satisfying
+    the thing built to stop unchecked claims."""
+    wrong = []
     print("%-24s %-8s %s" % ("SKILL", "FILES", "INSTALLED AT ~/.claude/skills"))
     for s in skills():
         d = os.path.join(DST, s)
@@ -252,9 +261,25 @@ def status():
             same = "yes"
             for src, rel in files_of(s):
                 dstf = os.path.join(d, rel)
-                if not os.path.isfile(dstf) or md5(dstf) != md5(src):
+                if not os.path.isfile(dstf):
                     same = "out of date"
                     break
+                # Compare against what --apply actually writes, which is the
+                # source with the authored root swapped for this workspace,
+                # not the raw source. Comparing against the raw source made
+                # every skill whose documents quote that root read "out of
+                # date" forever on any machine but the one this was written
+                # on, so the answer could never be trusted or acted on.
+                try:
+                    want = md5_bytes(rewrite(open(src, "rb").read(), rel))
+                except OSError:
+                    same = "unreadable"
+                    break
+                if md5(dstf) != want:
+                    same = "out of date"
+                    break
+        if same != "yes":
+            wrong.append("%s: %s" % (s, same))
         print("%-24s %-8d %s" % (s, here, same))
     print()
     print("master    : %s" % SRC)
@@ -268,6 +293,19 @@ def status():
             print("hook      : %-13s %s" % (event, script))
     else:
         print("hook      : NONE REGISTERED. Run install.py --apply")
+        wrong.append("hooks: none registered")
+    if not os.path.isdir(CTX_DST):
+        wrong.append("context system: not installed")
+    if wrong:
+        print()
+        print("NOT CURRENT (%d):" % len(wrong))
+        for w in wrong:
+            print("  " + w)
+        print("Run `python install.py --apply`.")
+        return 1
+    print()
+    print("all current")
+    return 0
 
 
 def gate(onoff):

@@ -123,7 +123,7 @@ def main():
         entries = [(ev, h) for ev, gs in (cfg.get("hooks") or {}).items()
                    for g in gs for h in (g.get("hooks") or [])]
         ok("the hooks were registered in the new settings file",
-           len(entries) == 4, len(entries))
+           len(entries) == 5, len(entries))
         ok("every hook runs the interpreter that installed it",
            all(h.get("command") == sys.executable for _, h in entries),
            [h.get("command") for _, h in entries][:1])

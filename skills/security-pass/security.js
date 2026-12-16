@@ -454,6 +454,28 @@ const PROBES = [
     want: /phpinfo\(\)|PHP Version/i },
   { path: "/server-status", what: "Apache server status",
     want: /Apache Server Status|Server uptime/i },
+  // A database dump sitting at the web root is not a configuration mistake,
+  // it is the database handed over. These two names are what hosting panels
+  // and manual backups actually write, and the signature is the dump's own
+  // header or its first statement, so a 200 from a catch-all route is still
+  // not a finding.
+  { path: "/backup.sql", what: "database dump, readable by anyone",
+    want: /CREATE TABLE|INSERT INTO|DROP TABLE IF EXISTS|^--\s*(?:MySQL|MariaDB|Server version|Dump)/im },
+  { path: "/database.sql", what: "database dump, readable by anyone",
+    want: /CREATE TABLE|INSERT INTO|DROP TABLE IF EXISTS|^--\s*(?:MySQL|MariaDB|Server version|Dump)/im },
+  // Same file as the .bak above under the other name editors and panels use.
+  { path: "/wp-config.old", what: "WordPress config backup with database credentials",
+    want: /DB_(?:NAME|USER|PASSWORD)/ },
+  // The Subversion equivalent of the exposed .git above. wc.db rather than
+  // entries, because since 1.7 the working copy IS that SQLite file, and its
+  // magic string is exact where the old entries stub is a bare number.
+  { path: "/.svn/wc.db", what: "Subversion working copy - the repository is exposed",
+    want: /^SQLite format 3/ },
+  // Leaks absolute server paths, plugin names and sometimes query fragments,
+  // and WordPress writes it to a public directory by default when debugging
+  // is left on, which is how it survives a launch.
+  { path: "/wp-content/debug.log", what: "WordPress debug log, served publicly",
+    want: /PHP (?:Notice|Warning|Fatal error|Deprecated)|Stack trace:/ },
 ];
 
 function judgeProbe(probe, status, body) {

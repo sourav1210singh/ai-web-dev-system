@@ -78,6 +78,19 @@ JOB_TYPES = {
     # A job that ends at handover is a job that finds out from the client.
     # This one is meant to be run again on the same id, weekly, and it reports
     # what has CHANGED rather than producing another audit nobody reads.
+    # Building a site, as one job, from one request. Everything else here
+    # starts from a site that already exists: fix and drop diagnose a live one,
+    # intake reads a new client's, golive gates a launch, watch guards what
+    # shipped. There was no type for the work itself, so a build was never a
+    # job, which is why the launch gate was reached by somebody remembering to
+    # reach it. strict, because a site with a blocker standing is not built.
+    "build": {
+        "stages": ["route", "read", "apply", "verify", "close"],
+        "checks": ["launch", "responsive", "perf", "a11y", "seo", "security",
+                   "exposure", "analytics"],
+        "gate": True, "strict": True,
+        "what": "a new site or a redesign, built here, from one request",
+    },
     "watch": {
         "stages": ["diagnose", "report"],
         "checks": ["launch", "responsive", "perf", "a11y", "analytics",
@@ -86,6 +99,13 @@ JOB_TYPES = {
         "what": "a site that is already live: has anything broken since last time",
     },
 }
+# The checks a snapshot can actually produce. Kept here so a type naming a
+# check nothing runs is a test failure rather than a quiet gap: a job would
+# list the check, run nothing for it, and report no problems found, which reads
+# exactly like a check that passed.
+CHECK_NAMES = ("launch", "responsive", "parity", "recon", "perf", "a11y",
+               "analytics", "security", "exposure", "rollback", "seo", "mail")
+
 ROUTES = ("lovable", "wordpress", "direct")
 
 

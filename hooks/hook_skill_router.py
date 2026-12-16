@@ -1,0 +1,380 @@
+# -*- coding: utf-8 -*-
+"""UserPromptSubmit hook: name the skills that apply, before the work starts.
+
+Why this exists. Measured over 12 Nov to 12 Dec 2026, across 71 sessions and
+189,396 transcript lines, a skill entered the session in only 22 of them, and
+nine of the twenty-five were never invoked once, including
+verify-before-claiming, which the user restated by hand in more than seventy
+messages. The skills were not wrong. Nothing put them in front of the work.
+The claim gate runs at Stop, which is after a reply is already written, so the
+only enforcement in the system was retrospective.
+
+This hook is the front half. It names the skills and carries a
+few short standing rules, never a skill body: the bodies
+come to 253 KB and would flood every turn.
+
+Three rules it is built to, each from a failure already recorded in memory:
+
+  * Silence beats noise. A check people learn to ignore is worse than no check,
+    so when nothing matches this writes nothing at all.
+  * It must stay fast. A check that gets slow stops being run, so the trigger
+    index is cached and keyed on the skills' own mtimes.
+  * It reads the INSTALLED skills, not the master, because the installed copy
+    is what Claude actually loads. It also compares the two and says so when
+    they differ, which is the exact failure that left five skills eighteen days
+    stale with nobody noticing.
+
+It can never block a prompt. Any error at all exits silently.
+"""
+import io, json, os, re, sys, time
+
+HOME = os.path.expanduser("~")
+INSTALLED = os.path.join(HOME, ".claude", "skills")
+MASTER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "skills")
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     ".router-cache.json")
+MAX_SKILLS = 4
+BUDGET = 1600
+# A run plan replaces the skill list rather than sitting beside it, so it needs
+# its own ceiling. Nine steps with their proof is about 800 characters; this
+# leaves room for the standing rules that still ride along.
+PLAN_BUDGET = 2600
+
+# Triggers the skills do not carry themselves. Two have no "Triggers on" line
+# at all, and none carry Devanagari, which is how this user's voice messages
+# arrive. Hinglish in Latin script is already covered by the skills.
+SUPPLEMENT = {
+    "client-reply": ["client ko reply", "client ko bata", "reply do", "reply de",
+                     "email draft", "draft karo", "message bhej", "client reply",
+                     "follow up", "followup", "\u0930\u093f\u092a\u094d\u0932\u093e\u092f",
+                     "\u0921\u094d\u0930\u093e\u092b\u094d\u091f", "\u092e\u0947\u0932"],
+    "seo-complete": ["seo", "meta", "schema", "canonical", "breadcrumb",
+                     "sitemap", "indexing", "404", "redirect", "robots.txt",
+                     "title tag", "meta description", "geo", "aeo",
+                     "\u0930\u093f\u0921\u093e\u092f\u0930\u0947\u0915\u094d\u091f"],
+    "forms-and-leads": ["\u092b\u0949\u0930\u094d\u092e", "\u092b\u093e\u0930\u094d\u092e",
+                        "\u0932\u0940\u0921", "\u0932\u0940\u0921\u094d\u0938"],
+    "responsive-qa": ["\u092e\u094b\u092c\u093e\u0907\u0932", "\u0938\u094d\u0915\u094d\u0930\u0940\u0928",
+                      "\u0930\u093f\u0938\u094d\u092a\u093e\u0928\u094d\u0938\u093f\u0935"],
+    "verify-before-claiming": [
+        "verify", "test karo", "check karo", "assumption", "assume",
+        "hallucinat", "halucinat", "sure ho", "confirm",
+        "\u0935\u0947\u0930\u0940\u092b\u093e\u0907", "\u091f\u0947\u0938\u094d\u091f",
+        "\u0928\u0939\u0940\u0902 \u0915\u0930\u0928\u093e", "\u0905\u091c\u092e\u094d\u092a\u0936\u0928",
+        "\u090f\u091c\u092e\u094d\u092a\u0936\u0928", "\u0939\u0947\u0932\u0941\u0938\u093f\u0928\u0947\u091f",
+        "\u0935\u093f\u091c\u0941\u0905\u0932\u093e\u0907\u091c"],
+    "scope-discipline": ["sirf ye", "mat chhed", "mat cherna", "mat karna",
+                         "only this", "do not change", "read only", "read-only",
+                         "edit mat", "delete mat",
+                         "\u0938\u093f\u0930\u094d\u092b", "\u092e\u0924 \u0915\u0930\u094b"],
+    "fix-job": ["kitna hua", "kya bacha", "kitna bacha", "status", "what is left",
+                "pending", "kaam bacha", "\u0915\u094d\u092f\u093e \u092c\u091a\u093e",
+                "\u0938\u094d\u091f\u0947\u091f\u0938"],
+}
+
+# The things he repeated most that no skill owns. Conditional, never always on.
+# ---------------------------------------------------------------- run plans
+# Some requests are a whole job, not one task, and naming the skills for them
+# is not enough: over 71 recorded sessions a skill entered only 22, nine of the
+# twenty-five were never invoked once, and fix-job, which already orchestrates
+# this exact work, was invoked zero times. Somebody had to remember. These
+# plans hand over the ORDER and, for each step, the file that has to exist
+# before the step counts as done, so one request starts the chain instead of
+# one task. A step with no file is not done, which is the only line here that
+# does any real work: it turns "I ran the check" into something on disk.
+#
+# Kept to a handful on purpose. A plan for every request is a plan nobody
+# reads, which is the failure these were written to escape.
+PLANS = [
+    (["website banao", "site banao", "page banao", "landing page",
+      "build a site", "build a website", "new website", "naya site",
+      "redesign", "rebuild", "website bana do", "site bana do",
+      u"\u0935\u0947\u092c\u0938\u093e\u0907\u091f \u092c\u0928\u093e",
+      u"\u0938\u093e\u0907\u091f \u092c\u0928\u093e",
+      u"\u0930\u0940\u0921\u093f\u091c\u093e\u0907\u0928"],
+     "Building or rebuilding a site is one job. Run the steps in order and "
+     "start the next as soon as the one before is done, without being asked "
+     "in between.",
+     [("build-route", "where the site actually lives, written down"),
+      ("study-reference", "a reference measured into numbers, not guessed at"),
+      ("web-build-standards", "scaffold.py output, house defaults already met"),
+      ("copy-standards", "the words, checked for AI tells and empty sentences"),
+      ("seo-complete + launch-files",
+       "title, JSON-LD, sitemap, favicon.ico, robots.txt, og:image"),
+      ("responsive-qa", "qa/rqa.json AND its screenshots, opened and looked at"),
+      ("security-pass", "qa/security.json and qa/exposure.json"),
+      ("forms-and-leads", "one real test submission that arrived"),
+      ("fix-job --type build", "the gate, which refuses to close on a blocker")]),
+
+    (["go live", "launch karna", "live karna", "launch kar do", "publish karna",
+      "cutover", "live kar do", "ab live",
+      u"\u0932\u093e\u0907\u0935 \u0915\u0930", u"\u0932\u0949\u0928\u094d\u091a"],
+     "A launch is a gate, not a step. Nothing ships while a blocker stands.",
+     [("fix-job --type golive", "job.json, with the gate open"),
+      ("migration-parity", "every old page's content found on the new one"),
+      ("launch-files", "each file carrying the LIVE domain, never a preview URL"),
+      ("responsive-qa", "qa/rqa.json and the screenshots"),
+      ("security-pass", "qa/security.json and qa/exposure.json"),
+      ("rollback", "the way back, written down before the way forward")]),
+
+    (["naya client", "new client", "intake", "client aaya", "onboard",
+      u"\u0928\u092f\u093e \u0915\u094d\u0932\u093e\u0907\u0902\u091f"],
+     "A new client is read before anything is touched. Change nothing today.",
+     [("fix-job --type intake", "job.json, type intake, which has no apply"),
+      ("site-recon", "recon.json: DNS, host, CMS, mail, who owns what"),
+      ("security-pass", "a key in the bundle is the day-one find"),
+      ("client-log", "what they sent and said, dated, in the project")]),
+]
+
+
+def plan_for(low):
+    """The first plan whose words are in this request, or None."""
+    for keys, why, steps in PLANS:
+        if hits(low, [k.lower() for k in keys]):
+            return why, steps
+    return None
+
+
+STANDING = [
+    (["login", "logged in", "log in", "profile", "gsc", "gtm", "webflow",
+      "wp-admin", "wordpress", "lovable", "open karo", "\u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932",
+      "\u0932\u0949\u0917\u093f\u0928"],
+     "Logins: the Sourav CHROME profile holds them. Sourav Playwright is a "
+     "different browser. Never sign in yourself, never create an account."),
+    (["publish", "published", "deploy", "live kar", "live ho", "go live",
+      "\u092a\u092c\u094d\u0932\u093f\u0936", "\u0932\u093e\u0907\u0935"],
+     "After publishing: open the live URL and look at the thing that changed, "
+     "at phone and desktop width, before saying anything about it."),
+    (["reply", "email", "message", "client ko", "draft", "sheet", "doc",
+      "\u0930\u093f\u092a\u094b\u0930\u094d\u091f"],
+     "Writing for him or a client: short plain English, no em or en dashes, "
+     "no markdown, one copy block. Name the page URL and the section, then "
+     "old site versus ours versus what you propose. Always complete URLs."),
+    (["old site", "purani", "migration", "rebuild", "redesign", "carry over",
+      "\u092e\u093e\u0907\u0917\u094d\u0930\u0947\u0936\u0928", "\u092a\u0941\u0930\u093e\u0928\u0940"],
+     "Parity is every heading, paragraph, phone number, form field, image, alt "
+     "text and link. Check the old page itself, not your memory of it."),
+    (["form", "lead", "enquiry", "\u092b\u0949\u0930\u094d\u092e", "\u0932\u0940\u0921"],
+     "Form work starts with an inventory: every form on the site, its trigger, "
+     "its fields and where its lead lands. Four forms in these projects submit "
+     "nowhere. Decide where the real test runs before building, because it "
+     "cannot be run on a live client site."),
+]
+
+
+# Not everything that arrives on UserPromptSubmit is the user asking for
+# something. The harness also submits background task notifications, compaction
+# summaries, artifact notices and image markers through the same event, and this
+# hook answered one of those in its first hour: a finished background command
+# carried the word "status" and the router helpfully suggested fix-job to
+# nobody. These markers are read off the transcript, not guessed: they are the
+# literal openings the harness writes.
+NOT_A_PROMPT = (
+    "<task-notification>",
+    "SYSTEM NOTIFICATION - NOT USER INPUT",
+    "<system-reminder>",
+    "<artifact-content-authored-by-others/>",
+    "<ci-monitor-event>",
+    "This session is being continued from a previous conversation",
+    "[Image: source:",
+)
+
+
+def is_a_prompt(text):
+    """A real request from the person, not something the harness injected."""
+    head = text.lstrip()
+    return not any(m in head[:400] for m in NOT_A_PROMPT)
+
+
+def read_prompt():
+    # Read bytes and decode UTF-8 ourselves, which is correct whatever the
+    # interpreter was launched with.
+    #
+    # An earlier comment here said sys.stdin.read() mangles every Devanagari
+    # prompt on this machine. That was measured with "-I", and install_hooks.py
+    # registers this hook with "-X utf8", where stdin is already UTF-8 and
+    # sys.stdin.read() reads Devanagari correctly. The bug was in the test
+    # harness, not in the path that runs, and three separate checks agreed with
+    # each other because all three were run under the wrong flag. Decoding the
+    # bytes here is still right, because it does not depend on the flag at all,
+    # but it fixed nothing that was broken in production.
+    try:
+        raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+    except Exception:
+        raw = sys.stdin.read()
+    p = json.loads(raw) if raw.strip() else {}
+    return (p.get("prompt") or p.get("user_prompt") or
+            (p.get("message") or {}).get("content") or "")
+
+
+def newest(root):
+    hi = 0.0
+    for dp, _, fn in os.walk(root):
+        for f in fn:
+            try: hi = max(hi, os.path.getmtime(os.path.join(dp, f)))
+            except OSError: pass
+    return hi
+
+
+def parse_triggers(desc):
+    """Pull the quoted phrases out of a skill's own 'Triggers on ...' line."""
+    m = re.search(r"Triggers on\s+(.+)$", desc, re.S | re.I)
+    if not m:
+        return []
+    return [q.strip().lower() for q in re.findall(r'"([^"]{2,60})"', m.group(1))]
+
+
+def build_index():
+    idx = {}
+    if not os.path.isdir(INSTALLED):
+        return idx
+    for name in sorted(os.listdir(INSTALLED)):
+        p = os.path.join(INSTALLED, name, "SKILL.md")
+        if not os.path.isfile(p):
+            continue
+        try:
+            head = io.open(p, encoding="utf-8", errors="ignore").read(6000)
+        except OSError:
+            continue
+        d = re.search(r"^description:\s*(.+?)(?:\n[a-z_]+:|\n---)", head,
+                      re.S | re.M)
+        phrases = parse_triggers(d.group(1) if d else "")
+        phrases += [x.lower() for x in SUPPLEMENT.get(name, [])]
+        seen, keep = set(), []
+        for x in phrases:
+            if x not in seen:
+                seen.add(x); keep.append(x)
+        if keep:
+            idx[name] = keep
+    return idx
+
+
+def load_index():
+    stamp = newest(INSTALLED)
+    try:
+        c = json.loads(io.open(CACHE, encoding="utf-8").read())
+        if abs(float(c.get("stamp", -1)) - stamp) < 0.5 and c.get("index"):
+            return c["index"]
+    except Exception:
+        pass
+    idx = build_index()
+    try:
+        io.open(CACHE, "w", encoding="utf-8").write(
+            json.dumps({"stamp": stamp, "index": idx,
+                        "built": time.strftime("%Y-%m-%d %H:%M:%S")}))
+    except OSError:
+        pass
+    return idx
+
+
+def hits(text, phrases):
+    """A short phrase must stand as a word; a long one may sit inside another."""
+    found = []
+    for p in phrases:
+        if len(p) <= 4:
+            if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(p), text):
+                found.append(p)
+        elif p in text:
+            found.append(p)
+    return found
+
+
+def drift():
+    """The failure this system had no detector running for: the copy Claude
+    loads is not the copy that was edited."""
+    try:
+        if not os.path.isdir(MASTER):
+            return None
+        if newest(MASTER) - newest(INSTALLED) > 2:
+            return ("The skills in %s are newer than the installed copy Claude "
+                    "loads. Run `python .ai-system\\install.py --status`, and "
+                    "`--apply` if it reports drift." % MASTER)
+    except Exception:
+        pass
+    return None
+
+
+def main():
+    text = read_prompt()
+    if not isinstance(text, str) or len(text.strip()) < 3:
+        sys.exit(0)
+    if not is_a_prompt(text):
+        sys.exit(0)
+    low = text.lower()
+
+    idx = load_index()
+    scored = []
+    for name, phrases in idx.items():
+        h = hits(low, phrases)
+        if h:
+            scored.append((len(h), name, h))
+    scored.sort(key=lambda r: (-r[0], r[1]))
+
+    lines = []
+    plan = plan_for(low)
+    if plan:
+        why, steps = plan
+        lines.append(why)
+        lines.append("")
+        for i, (what, proof) in enumerate(steps, 1):
+            lines.append("  %d. %-22s -> %s" % (i, what, proof))
+        lines.append("")
+        lines.append("A step whose named proof does not exist on disk is NOT "
+                     "done: do it now rather than reporting it. Say which "
+                     "steps were skipped and why, never silently.")
+        if scored:
+            others = [n for _, n, _ in scored
+                      if not any(n in w for _, s2 in [plan] for w, _ in s2)]
+            if others:
+                lines.append("Also matched: " + ", ".join(others[:5]))
+    elif scored:
+        lines.append("Skills that cover this request. Load the ones that apply "
+                     "with the Skill tool before starting, not after:")
+        for _, name, h in scored[:MAX_SKILLS]:
+            lines.append("  %s   (matched: %s)" % (name, ", ".join(h[:3])))
+        extra = len(scored) - MAX_SKILLS
+        if extra > 0:
+            lines.append("  %d more also match: %s"
+                         % (extra, ", ".join(n for _, n, _ in scored[MAX_SKILLS:])))
+
+    notes = [t for keys, t in STANDING if hits(low, [k.lower() for k in keys])]
+    if notes:
+        lines.append("")
+        lines.append("Standing rules this request touches:")
+        for n in notes:
+            lines.append("  - " + n)
+
+    # Drift rides along with a hint; it never speaks on its own. Editing a
+    # skill makes master newer than installed, which is the normal state in the
+    # middle of working on one, and a hook that announced it on every "thanks
+    # bhai" would be the noise this hook was just made quiet to avoid. It still
+    # arrives the next time a skill matches, which is when it changes anything.
+    if lines:
+        d = drift()
+        if d:
+            lines.append("")
+            lines.append("Note: " + d)
+
+    if not lines:
+        sys.exit(0)
+
+    ctx = "\n".join(lines)
+    cap = PLAN_BUDGET if plan else BUDGET
+    if len(ctx) > cap:
+        # Cut from the END of the standing rules, never into the plan: the
+        # steps and their proof are the part that changes what happens.
+        ctx = ctx[:cap].rsplit("\n", 1)[0]
+    out = json.dumps({"hookSpecificOutput": {
+        "hookEventName": "UserPromptSubmit", "additionalContext": ctx}})
+    sys.stdout.buffer.write(out.encode("utf-8"))
+    sys.stdout.buffer.flush()
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # Never let this stand between the user and their prompt.
+        sys.exit(0)

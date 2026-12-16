@@ -215,8 +215,59 @@ ok("a git config is recognised by its content",
 ok("a wp-config backup is recognised by its credentials keys",
    (S.judgeProbe(S.PROBES.find((p) => p.path === "/wp-config.php.bak"), 200,
                  "<?php define('DB_PASSWORD', 'x');") || {}).sev === "BLOCKER");
-ok("the probe list stays short and fixed", S.PROBES.length === 7,
+// Five were added after reading another system's list of 22. Nine of its
+// paths were deliberately NOT taken: /wp-content/, /wp-includes/, /uploads/,
+// /images/ and /assets/ are directory-listing checks, which this file already
+// does separately and better; /readme.html and /xmlrpc.php are version
+// disclosure and attack surface rather than a file that must never be
+// readable; /backup/ and /backup.zip are a directory and an archive with no
+// signature that can be told from any other zip. The rule for this list is
+// still the one below, and each of the five meets it: a file whose mere
+// readability is the finding, recognised by its own content.
+ok("the probe list stays short and fixed", S.PROBES.length === 12,
    "a longer list makes this a scanner, which is not what it is for");
+// Look a probe up by path and say so if it is gone, instead of handing
+// undefined to judgeProbe and getting a stack trace. Renaming or deleting a
+// probe was caught only by the crash that followed, which is a detection of
+// sorts but tells a reader nothing about which probe went missing.
+function probeAt(path) {
+  const p = S.PROBES.find((x) => x.path === path);
+  ok("probe for " + path + " still exists", !!p,
+     p ? "" : "renamed or removed; the checks below cannot run");
+  return p || { path: path, want: /$^/, what: "MISSING" };
+}
+
+ok("every probe is recognised by content, never by a status code alone",
+   S.PROBES.every((p) => p.want instanceof RegExp && p.what),
+   S.PROBES.filter((p) => !(p.want instanceof RegExp)).map((p) => p.path).join());
+ok("a database dump at the web root is a blocker",
+   (S.judgeProbe(probeAt("/backup.sql"), 200,
+                 "-- MySQL dump 10.13\nCREATE TABLE `orders` (") || {}).sev === "BLOCKER");
+ok("and the same file under the other name hosting panels write",
+   (S.judgeProbe(probeAt("/database.sql"), 200,
+                 "INSERT INTO `users` VALUES (1,'a@b.c');") || {}).sev === "BLOCKER");
+ok("a wp-config under its .old name is recognised too",
+   (S.judgeProbe(probeAt("/wp-config.old"), 200,
+                 "<?php define('DB_USER', 'root');") || {}).sev === "BLOCKER");
+ok("an exposed Subversion working copy is recognised by the SQLite magic",
+   (S.judgeProbe(probeAt("/.svn/wc.db"), 200,
+                 "SQLite format 3\u0000") || {}).sev === "BLOCKER");
+ok("a public WordPress debug log is recognised by what PHP writes into it",
+   (S.judgeProbe(probeAt("/wp-content/debug.log"), 200,
+                 "[12-Dec-2026] PHP Warning:  include(): failed") || {}).sev === "BLOCKER");
+// The same trap the comment above PROBES describes: a page that answers 200
+// for everything must not turn five new probes into five new breaches.
+ok("a catch-all 200 is still not a finding for any of the five",
+   ["/backup.sql", "/database.sql", "/wp-config.old", "/.svn/wc.db",
+    "/wp-content/debug.log"].every((path) => {
+     const j = S.judgeProbe(probeAt(path), 200,
+                            "<!doctype html><title>Page not found</title>");
+     return j && j.sev === "NOTE" && j.id === "probe-catchall";
+   }));
+ok("and a real 404 is no finding at all for any of the five",
+   ["/backup.sql", "/database.sql", "/wp-config.old", "/.svn/wc.db",
+    "/wp-content/debug.log"].every((path) =>
+     S.judgeProbe(probeAt(path), 404, "Not found") === null));
 
 // ---------------------------------------------------------- mixed content
 
@@ -348,8 +399,12 @@ function runCli(url, out) {
     ok("the catch-all 200s are not reported as breaches",
        !ids(d.findings).some((i) => i.startsWith("probe-/")) &&
        (d.findings || []).some((f) => f.id === "probe-catchall"),
-       "seven paths answered 200 with the app's HTML");
-    ok("the probes all ran", d.probed === 7);
+       S.PROBES.length + " paths answered 200 with the app's HTML");
+    // Derived from the list, not typed. This read `=== 7` and went stale the
+    // moment the list grew, which is the same hand-kept-number failure that
+    // put a wrong gate-case count and a wrong skill count in the README.
+    ok("the probes all ran", d.probed === S.PROBES.length,
+       d.probed + " of " + S.PROBES.length);
     ok("a blocker makes the tool exit non-zero", r.code === 1, "exit " + r.code);
     ok("neither report file carries the planted secret",
        !md.includes(PLANTED_SB) && !JSON.stringify(d).includes(PLANTED_SB)

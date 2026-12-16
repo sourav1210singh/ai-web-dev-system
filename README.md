@@ -5,7 +5,7 @@ with a system that carries what every project already knows, checks its own
 work before it claims anything, and refuses to ship the things that make a site
 look AI-made.
 
-This repository is that system: 25 skills, one agent, four hooks and 29 tools,
+This repository is that system: 25 skills, one agent, five hooks and 30 tools,
 all built out of real client work and the mistakes it produced.
 
 ---
@@ -59,7 +59,7 @@ user, so signing in as somebody else changes nothing.
 
 `install.py` sets up all three parts, verifying every file by checksum: the
 skills and agents, the context system that records each session beside the
-projects, and the four hooks that run them. Every path is worked out from where
+projects, and the five hooks that run them. Every path is worked out from where
 the files actually are, so a clone onto another machine or into another folder
 needs no editing.
 
@@ -100,6 +100,7 @@ literal in the file to find.
 | `launch-files` | The files a site launches without: the real favicon (head tags do not replace `/favicon.ico`), `llms.txt`, `robots.txt`, `og:image`, and the rule that each must carry the live domain, never a preview URL. |
 | `migration-parity` | Everything on the client's old page has to exist on the page replacing it. Compares headings, body text, phone numbers, email addresses, forms, images, alt text and links, one by one, and refuses to pass a page it could not actually read. |
 | `study-reference` | Reads a reference page's real numbers instead of an impression of them: type scale, colour, spacing, section rhythm, every transition and animation with its duration and easing, what changes on hover, what animates in on scroll and how far it travels, and whether any of it is switched off for reduced motion. |
+| `security-pass` | Whether a site is safe to put live, measured: transport headers, TLS, mixed content, cookie flags, published source maps, and a secret key shipped into the browser bundle, with the Supabase key types told apart so the public ones are not reported. Separately, what somebody with no login can read out of it, and therefore what an AI handed the link can read out of it. |
 | `ai-image-direction` | Photography that reads as real: the phrases to always include, the negative prompt, and the list of images never to generate at all. |
 
 ### Routes
@@ -171,6 +172,7 @@ impressions. `scaffold.py` is the exception: it builds.
 | `crossbrowser.js` | The same pages in Chromium, Firefox and WebKit, because `rqa.js` runs Chromium only and a page it calls clean has been seen by one engine |
 | `designmd.js` | Turns a measured page into a `DESIGN.md`, the format for handing a design system to a coding agent |
 | `materials.py` | Inventories everything handed over at the start of a project and reads it, pulling the text out of every document so none of it can be skipped |
+| `review.py` | Hands the changed files to five readers who were told nothing about the work, one question each, and refuses any argument that describes what the code was meant to do |
 | `render.py` | Turns anything into pictures so it can be looked at instead of parsed. A PDF becomes page images, an Office file gives up the pictures buried in it, a recording becomes frames |
 | `rollback.py` | Is there a way back from this launch, and has anyone checked. Builds the plan from what recon already knows, then checks the plan is real rather than written |
 | `watchrun.py` | Runs every open watch job and records when it last ran, because nothing here ran by itself. Prints the schedule command rather than registering it, since system configuration is the user's. `--status` is a finding, not a note: it is MAJOR and non-zero when the run is stale **and when nothing is being watched at all**, because an empty schedule reports exactly what a full one that found nothing reports |
@@ -234,7 +236,7 @@ On a machine that has never seen this before, those two lines are the whole
 setup:
 
 ```bash
-git clone <this repo> .ai-system
+git clone https://github.com/sourav1210singh/ai-web-dev-system.git .ai-system
 cd .ai-system
 python install.py --apply
 ```
@@ -243,13 +245,90 @@ The folder the repo sits in becomes the workspace: projects, context files and
 memory live beside it, and the absolute commands printed inside the skills are
 rewritten to match as they are copied.
 
-Skills load at session start and fire on their own from the words in a request.
-Most of the time nothing has to be invoked by name. Hooks need no loading at
-all; they run every session from the moment they are registered.
+Hooks need no loading at all; they run every session from the moment they are
+registered. Skills are different, and this README used to claim they "fire on
+their own, most of the time nothing has to be invoked by name". Measured over
+71 recorded sessions, a skill entered only 22 of them and nine of the
+twenty-five were never invoked once. A skill sitting on disk is not a skill in
+the room. That is what the skill router hook and the run plans below are for.
 
 What does not travel is the history itself. The context files, the memory and
 the per-machine history corrections stay where they were written, because they
 are that machine's record and nobody else's.
+
+## One request, the whole job
+
+The point of this system is that you say the job once, in your own words, and
+it runs. You should not have to name a skill, remember an order, or ask for the
+checks. Say this:
+
+```
+client ke liye naya website banao, <what the business does>, reference <a URL you like>
+```
+
+or in English, or half and half, or:
+
+```
+redesign this site: https://example.com
+ab live karna hai
+naya client aaya hai: https://example.com
+```
+
+A hook reads the request before the work starts and hands over the ordered
+chain for it, with the file that proves each step. For a build:
+
+| | Step | What has to exist afterwards |
+|---|---|---|
+| 1 | `build-route` | where the site actually lives, written down |
+| 2 | `study-reference` | a reference measured into numbers, not guessed at |
+| 3 | `web-build-standards` | `scaffold.py` output, house defaults already met |
+| 4 | `copy-standards` | the words, checked for AI tells and empty sentences |
+| 5 | `seo-complete`, `launch-files` | title, JSON-LD, sitemap, `favicon.ico`, `robots.txt`, `og:image` |
+| 6 | `responsive-qa` | `qa/rqa.json` and its screenshots, opened and looked at |
+| 7 | `security-pass` | `qa/security.json` and `qa/exposure.json` |
+| 8 | `forms-and-leads` | one real test submission that arrived |
+| 9 | `fix-job --type build` | the gate, which refuses to close on a blocker |
+
+**A step whose named file does not exist is not done.** That line is the only
+one doing real work: it turns "I ran the check" into something on disk that a
+person or another agent can open. There are two other plans, one for a launch
+and one for a new client, and they are deliberately the only three. A plan for
+every request is a plan nobody reads.
+
+### What you do not have to say
+
+These are the instructions that were being re-typed, and are now standing rules
+the system applies without being asked:
+
+- Look at the page at real widths, including a 360px phone, and at what it
+  costs to load. Not just at the code.
+- Check what a stranger with no login can read out of the site, which is also
+  what an AI handed the link can read out of it.
+- Prove a form delivers a lead, rather than that it submits.
+- Carry every heading, phone number and form field from the old page to the new
+  one before any old URL is retired.
+- No em or en dashes, no "I hope this finds you well", nothing that reads as
+  written by a machine.
+- Nothing is done, fixed, working or live until that same piece of work has
+  been checked, from more than one angle, with the result looked at.
+
+### If you are an agent reading this
+
+Three things are worth knowing before you touch anything here.
+
+**The checks are not yours to pass.** `runtests.py` is the one pre-push
+command. Every tool ships a sibling test, and a test is counted as a suite only
+if it prints `N/N checks passed`, so a suite that stops printing stops counting
+and the README figure it validates goes out of step.
+
+**A number nothing re-derives drifts.** This file carried "83 cases" when there
+were 89, and "25 skills" when the tables listed 24. Both are now computed from
+disk on every run. Do not add a hand-kept count.
+
+**A check that passes on an empty set has not checked anything.** `all([])` is
+true. A safety check in this repository once reported CLEAN for a month because
+it was comparing against an empty client list. When you add a check, run it
+against the unfixed code first and watch it fail.
 
 ### The rules each project carries
 
@@ -296,7 +375,9 @@ still be visibly broken.
 
 It blocks at most once per turn, so it cannot loop. A reply that is honest
 about not having checked is never blocked, and neither is a turn that changed
-nothing. `gatetest.py` covers all 83 cases.
+nothing. `gatetest.py` covers every one of them and prints its own
+count, which is the only number worth quoting: this page said 83 for long
+enough to be wrong by six.
 
 The Hinglish ones are not typed out any more. Romanised Hindi agrees the
 auxiliary with the gender and number of the thing finished, and the pattern
@@ -319,11 +400,12 @@ what the skill is for.
 
 ## Status
 
-In daily use: 25 skills, one agent, 29 tools and four hooks. The hooks are
-session start, the context recorder, a guard on writes that land outside the
+In daily use: 25 skills, one agent, 30 tools and five hooks. The hooks are
+session start, the skill router that names the skills covering a request before
+the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,588 checks across 33 test suites, all passing**, plus a full-file verifier
+**1,719 checks across 35 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

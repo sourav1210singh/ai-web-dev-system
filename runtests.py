@@ -288,6 +288,44 @@ def readme_tools(text):
     return rows, claims
 
 
+def check_skills(root):
+    """Does the skill count match the tables, and the tables match the disk?
+
+    The prose said 25 skills and the four tables listed 24: security-pass was on
+    disk and in nobody's table, so the one figure a reader would trust was the
+    wrong one. Nothing re-derived it, which is exactly what this README warns
+    about, two screens further down, regarding its own totals.
+    """
+    p = os.path.join(HERE, "README.md")
+    if not os.path.isfile(p):
+        return None, "README.md not found"
+    d = os.path.join(root, "skills")
+    if not os.path.isdir(d):
+        return None, "no skills directory to compare against"
+    real = set(n for n in os.listdir(d)
+               if os.path.isfile(os.path.join(d, n, "SKILL.md")))
+    if not real:
+        # An empty set makes every comparison below hold, which is the shape of
+        # a check that passed because it was handed nothing to look at.
+        return True, "no skills found on disk, so nothing was really compared"
+    text = io.open(p, encoding="utf-8").read()
+    rows = set(re.findall(r"\|\s*`([a-z0-9-]+)`\s*\|", text)) & real
+    claims = [int(m) for m in re.findall(r"(\d+) skills\b", text)]
+    bad = []
+    missing = sorted(real - rows)
+    if missing:
+        bad.append("on disk but in no table: " + ", ".join(missing))
+    off = [c for c in claims if c != len(real)]
+    if off:
+        bad.append("the prose claims %s, there are %d"
+                   % (" and ".join(str(c) for c in off), len(real)))
+    if not claims:
+        bad.append("no skill count in the prose for anything to check")
+    if bad:
+        return True, "; ".join(bad)
+    return False, "skills table is current: %d skills, listed and counted" % len(real)
+
+
 def check_tools(root):
     """Does the tools table still match the tools, and the count match both?"""
     p = os.path.join(HERE, "README.md")
@@ -364,6 +402,8 @@ def main():
         else check_readme(checks, suite_total)
     tstale, tnote = (None, "not checked (--only was used)") if only \
         else check_tools(HERE)
+    sstale, snote = (None, "not checked (--only was used)") if only \
+        else check_skills(HERE)
 
     if as_json:
         import json
@@ -372,8 +412,9 @@ def main():
                           "mentions_not_run": mentions,
                           "readme_stale": stale, "readme": note,
                           "tools_stale": tstale, "tools": tnote,
+                          "skills_stale": sstale, "skills": snote,
                           "secs": round(time.time() - t0, 1)}, indent=1))
-        return verdict(failed, stale or tstale)
+        return verdict(failed, stale or tstale or sstale)
 
     print("# Test suites\n")
     for r in results:
@@ -397,6 +438,7 @@ def main():
     print()
     print("README: %s" % note)
     print("Tools : %s" % tnote)
+    print("Skills: %s" % snote)
 
     if failed:
         print("\n%d suite(s) failed:" % len(failed))
@@ -418,7 +460,7 @@ def main():
     if ver["state"] == "failed" or leak["state"] == "failed":
         failed = failed or [{"suite": "verify/leakcheck"}]
 
-    return verdict(failed, stale or tstale)
+    return verdict(failed, stale or tstale or sstale)
 
 
 if __name__ == "__main__":

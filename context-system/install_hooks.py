@@ -30,7 +30,7 @@ AI_HOOKS = next((p for p in _CANDIDATES
 
 
 def hook_entry(script, status=None, matcher=None):
-    base = AI_HOOKS if script.startswith("hook_claim") else HERE
+    base = AI_HOOKS if script.startswith(("hook_claim", "hook_skill")) else HERE
     h = {"type": "command", "command": PY,
          "args": ["-X", "utf8", os.path.join(base, script)],
          "timeout": 30, "_tag": TAG}
@@ -64,6 +64,10 @@ def main():
     hooks = cfg.setdefault("hooks", {})
     wanted = {
         "SessionStart": hook_entry("hook_session_start.py"),
+        # The front of the work. Everything else here runs after something has
+        # already happened, which is why skills entered only 22 of 71 sessions.
+        "UserPromptSubmit": hook_entry("hook_skill_router.py",
+                                       "Finding the skills"),
         "Stop": [hook_entry("hook_stop.py", "Saving project context"),
                  hook_entry("hook_claim_gate.py", "Checking the claim")],
         "PostToolUse": hook_entry("hook_guard_write.py", None,

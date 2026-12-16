@@ -166,6 +166,53 @@ different layers:
 - the data layer: the database, the admin, the API
 - the rendered page, looked at with your eyes
 
+## The angles you cannot supply yourself
+
+Every angle above is still you checking your own work. That has a ceiling, and
+it is lower than it feels. Measured over one session that built a hook: four
+mistakes were made, and the model's own judgement caught none of them. It
+reasoned about an encoding bug three times instead of measuring it and was
+wrong three times. It wrote a test whose input the harness can never send, so
+the test could not fail whatever the code did. `leakcheck.py` caught a real
+client name in a fixture. `gatetest.py` caught an unclassified tool. The two
+things that caught anything were checks nobody could argue with.
+
+So for work that matters, hand the artifact to readers who were told nothing
+about it:
+
+```bash
+python "C:\Claude-Code\.ai-system\skills\verify-before-claiming\review.py" \
+  --since-hours 4 --root "<project>" --out "<scratch>\review"
+```
+
+It works out what changed from the filesystem, not from the Write and Edit
+calls in the transcript, because anything written through a shell heredoc does
+not appear there and a source of truth that silently returns nothing is worse
+than none. It writes one brief per angle, each holding the files themselves and
+one fixed question, then prints the agent calls to run.
+
+The five questions, each one a failure this system has already had:
+
+- **vacuous** which check here would still pass if the thing it checks were
+  broken, and what exact change would it not notice
+- **contract** where do the names, docstrings and comments disagree with the
+  behaviour
+- **failure** what concrete input makes this give a wrong answer or crash
+- **silent** where can this fail without saying so: a swallowed exception, an
+  exit code of zero on a failed path, a log that records errors but never
+  successes
+- **scope** does anything name a client, a credential or a personal path, or
+  change behaviour beyond what these files are for
+
+Two rules, and they are the whole point:
+
+- **It refuses any argument that describes the work.** `--context`, `--intent`,
+  `--purpose` and five more all exit 2. A reader told what the code is meant to
+  do reports back that it does it, so the author does not get to frame it.
+- **Report the findings that disagree with you, not only the ones that do
+  not.** A reviewer's "nothing found" is not proof either. Run them before
+  saying the work is done, not after being told it is wrong.
+
 ## Distrust these specifically
 
 - **A green result, especially a cached one.** Check the build hash before

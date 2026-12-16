@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Does the claim gate fire exactly when it should, and never otherwise?"""
-import io, json, os, shutil, subprocess, sys, tempfile
+import atexit, io, json, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYS = os.path.dirname(HERE)
@@ -64,6 +64,36 @@ def main():
     t = os.path.join(tmp, "t.jsonl")
     state = os.path.join(SYS, "gate-state.json")
     saved = io.open(state, encoding="utf-8").read() if os.path.isfile(state) else None
+
+    # The gate's own on/off file. Case 8 below switches it off to prove the off
+    # switch works, and until now wrote {"enabled": true} back afterwards with
+    # no try/finally. Two faults in four lines: any failure between the two
+    # writes left the user's live claim gate switched OFF for good with nothing
+    # saying so, and a user who had deliberately turned it off had it switched
+    # back on. Saved here and put back by atexit, which runs on a clean exit,
+    # on an exception and on Ctrl+C alike.
+    cfgp = os.path.join(SYS, "gate.json")
+    cfg_saved = (io.open(cfgp, encoding="utf-8").read()
+                 if os.path.isfile(cfgp) else None)
+
+    def restore_gate():
+        try:
+            if cfg_saved is None:
+                if os.path.isfile(cfgp):
+                    os.remove(cfgp)
+            elif io.open(cfgp, encoding="utf-8").read() != cfg_saved:
+                io.open(cfgp, "w", encoding="utf-8").write(cfg_saved)
+        except Exception:
+            pass
+
+    atexit.register(restore_gate)
+    # The suite needs the gate ON to test that it blocks, so it sets its own
+    # baseline and restores the user's setting only at the end, through the
+    # handler above. Putting the user's setting back mid-run is what the first
+    # version of this fix did, and with a gate the user had switched off every
+    # later BLOCKS case failed: a suite that reports 33 failures because it
+    # respected a setting is no more use than one that silently overwrote it.
+    io.open(cfgp, "w", encoding="utf-8").write('{"enabled": true}')
 
     def reset():
         try:
@@ -129,12 +159,18 @@ def main():
     ok("cwd outside the workspace -> ignored", not blocked)
 
     # 8 - the off switch
-    cfg = os.path.join(SYS, "gate.json")
-    io.open(cfg, "w", encoding="utf-8").write('{"enabled": false}')
+    io.open(cfgp, "w", encoding="utf-8").write('{"enabled": false}')
     reset(); transcript(t, "Done. Live.", [WRITE])
     rc, blocked, _r, _e = run(t)
     ok("gate off -> allowed", not blocked)
-    io.open(cfg, "w", encoding="utf-8").write('{"enabled": true}')
+    # Prove the restore itself, then put the suite's baseline back so the rest
+    # of the cases run against a gate that is on.
+    restore_gate()
+    now = (io.open(cfgp, encoding="utf-8").read()
+           if os.path.isfile(cfgp) else None)
+    ok("the user's own gate setting is restored, never forced on", now == cfg_saved,
+       repr((now, cfg_saved)))
+    io.open(cfgp, "w", encoding="utf-8").write('{"enabled": true}')
 
     # 9 - Hinglish claim
     reset(); transcript(t, "Ho gaya, page live hai ab.", [WRITE])
@@ -518,6 +554,8 @@ def main():
         "hook_stop.py": "a hook, run by the harness",
         "hook_session_start.py": "a hook, run by the harness",
         "hook_guard_write.py": "a hook, run by the harness",
+        "hook_skill_router.py": "a hook, run by the harness",
+        "review.py": "writes the briefs; reading them is the check, not this",
     }
     unclassified, contradictory, counted = [], [], 0
     for dirpath, dirnames, names in os.walk(SYS):

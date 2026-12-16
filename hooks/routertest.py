@@ -1,0 +1,277 @@
+# -*- coding: utf-8 -*-
+"""Does the skill router actually name the right skills, and stay quiet?
+
+Three things this has to prove, because each is a way the hook could look
+fine and be useless:
+
+  * It reads the triggers out of the INSTALLED skills, so editing a skill
+    changes what the hook matches with no second place to update.
+  * It handles a Devanagari prompt. The first version did not: stdin on this
+    machine is cp1252, every Hindi prompt arrived as mojibake, the match found
+    nothing and the hook exited silently. A silent pass is indistinguishable
+    from working. The Devanagari check below is run against a deliberately
+    broken copy as well, and must FAIL there, or it is not testing anything.
+  * It stays quiet when nothing matches, and it never, under any input,
+    blocks the prompt or writes to stderr.
+"""
+import io, json, os, re, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOOK = os.path.join(HERE, "hook_skill_router.py")
+RESULTS = []
+# The flags install_hooks.py actually registers, read off that file rather than
+# chosen here. Running the hook with anything else measures a configuration
+# that never happens: with "-I" stdin is cp1252 and with "-X utf8" it is utf-8,
+# so the Devanagari case passes or fails on the flag and not on the code. An
+# earlier version of this file used "-I", found mojibake, and reported an
+# encoding bug in the hook. The bug was in this harness.
+HARNESS_ARGS = [sys.executable, "-X", "utf8"]
+
+HINDI_FORM = u"फॉर्म"          # form
+HINDI_MOBILE = u"मोबाइल"  # mobile
+HINDI_LOGIN = u"लॉगिन"         # login
+HINDI_CHECK = u"\u0926\u0947\u0916\u094b"              # dekho
+
+
+def ok(name, cond, extra=""):
+    RESULTS.append(bool(cond))
+    print("%-5s %s%s" % ("PASS" if cond else "FAIL", name,
+                         ("  [%s]" % extra) if extra else ""))
+
+
+def run(prompt, hook=HOOK, raw=None):
+    """Call the hook the way Claude Code does: JSON on stdin, JSON on stdout."""
+    # ensure_ascii=False on purpose. Claude Code is Node, and JSON.stringify
+    # writes real UTF-8 characters, not \uXXXX escapes. An earlier version of
+    # this harness used the json.dumps default, which escapes everything to
+    # ASCII, so the Devanagari never reached the hook as UTF-8 bytes and the
+    # encoding bug it was written to catch could not show up at all.
+    payload = raw if raw is not None else json.dumps({"prompt": prompt},
+                                                     ensure_ascii=False)
+    r = subprocess.run(HARNESS_ARGS + [hook],
+                       input=payload.encode("utf-8"),
+                       capture_output=True, timeout=120)
+    out = r.stdout.decode("utf-8", "replace").strip()
+    ctx = ""
+    if out:
+        try:
+            ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        except Exception:
+            ctx = "<<unparseable>>"
+    return r.returncode, ctx, r.stderr.decode("utf-8", "replace")
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+
+    # ---------------------------------------------- it reads the real skills
+    sys.path.insert(0, HERE)
+    import hook_skill_router as R
+    idx = R.build_index()
+    installed = [d for d in os.listdir(R.INSTALLED)
+                 if os.path.isfile(os.path.join(R.INSTALLED, d, "SKILL.md"))]
+    ok("every installed skill is in the trigger index",
+       len(idx) == len(installed) and len(idx) > 20,
+       "%d indexed of %d installed" % (len(idx), len(installed)))
+    ok("the triggers came out of the skills' own descriptions, not a copy here",
+       "forms-and-leads" in idx and "form" in idx["forms-and-leads"]
+       and "lead" in idx["forms-and-leads"])
+    ok("a skill with no Triggers line still gets phrases from the supplement",
+       len(idx.get("seo-complete", [])) > 3 and
+       len(idx.get("client-reply", [])) > 3)
+    ok("the index holds enough phrases to be worth running",
+       sum(len(v) for v in idx.values()) > 200,
+       sum(len(v) for v in idx.values()))
+
+    # -------------------------------------------------------- it points right
+    rc, ctx, err = run("is site ka contact form kaam nahi kar raha, leads nahi aa rahe")
+    ok("a form problem names forms-and-leads", "forms-and-leads" in ctx)
+    ok("it names the skill, never pastes the skill body", len(ctx) < R.BUDGET + 80,
+       "%d chars" % len(ctx))
+    ok("it says to load the skill BEFORE starting",
+       "before starting" in ctx.lower())
+
+    rc, ctx, err = run("koi assumption mat lena, pehle verify karo phir batao")
+    ok("the most-repeated instruction reaches verify-before-claiming",
+       "verify-before-claiming" in ctx)
+
+    rc, ctx, err = run("publish kar diya, live check karo")
+    ok("publishing brings the look-at-the-live-page rule",
+       "live URL" in ctx or "live url" in ctx.lower())
+
+    # ------------------------------------------- Devanagari, the silent failure
+    # Pure Devanagari, nothing Latin in it. An earlier version of this test
+    # said "mobile pe form check karo", and "check karo" is itself a trigger,
+    # so the Latin half matched and the Devanagari half was never tested.
+    HINDI_ONLY = u" ".join([HINDI_MOBILE, HINDI_FORM, HINDI_CHECK])
+    rc, ctx, err = run(HINDI_ONLY)
+    ok("a Devanagari prompt matches at all",
+       "forms-and-leads" in ctx and "responsive-qa" in ctx,
+       repr(ctx[:60]))
+    ok("that Devanagari prompt really has no Latin letter to match on",
+       not re.search(r"[A-Za-z]", HINDI_ONLY), repr(HINDI_ONLY))
+    # "Sourav Chrome profile se ... karke dekho" used to be the prompt here, and
+    # "profile" is itself one of the rule's keys, so the rule fired from the
+    # Latin word and the Devanagari keys were never exercised. Third time this
+    # same contamination has got into a test in this file. Devanagari only now,
+    # asserted, the same way the prompt above is.
+    login_only = u"%s \u0916\u094b\u0932\u0928\u093e \u0939\u0948" % HINDI_LOGIN
+    ok("that login prompt has no Latin word that could match instead",
+       not re.search(r"[A-Za-z]", login_only), repr(login_only))
+    rc, ctx, err = run(login_only)
+    ok("a Devanagari login word brings the browser-profile rule",
+       "Sourav CHROME" in ctx, repr(ctx[:50]))
+
+    # There used to be a "broken copy" here: the hook with the byte-decoding
+    # removed, asserted to FAIL on Devanagari, to prove this file tested
+    # something. It passed, and it was wrong. It ran the copy with "-I", while
+    # install_hooks.py registers the hook with "-X utf8", and under that flag
+    # stdin is already UTF-8 and the old code read Devanagari perfectly well.
+    # Three checks agreed with each other because all three were run under a
+    # flag the harness never uses. What is actually worth holding is that the
+    # hook reads Devanagari however it is launched, so this asserts that.
+    for flag in (["-X", "utf8"], ["-I"]):
+        r = subprocess.run([sys.executable] + flag + [HOOK],
+                           input=json.dumps({"prompt": HINDI_ONLY},
+                                            ensure_ascii=False).encode("utf-8"),
+                           capture_output=True, timeout=120)
+        got = r.stdout.decode("utf-8", "replace")
+        ok("Devanagari survives however the hook is launched (%s)"
+           % " ".join(flag),
+           "forms-and-leads" in got and "responsive-qa" in got, got[:46])
+
+    # --------------------------------------------------------------- it is quiet
+    for quiet in ["thanks bhai", "ok", "haan", "", "   ",
+                  "what is the capital of France"]:
+        rc, ctx, err = run(quiet)
+        ok("silent on %r" % (quiet[:22] or "empty"), ctx == "" and rc == 0)
+
+    # ------------------------------------------------------------- run plans
+    # The measured problem these answer: across 71 recorded sessions a skill
+    # entered only 22 of them, nine of the twenty-five were never invoked once,
+    # and fix-job, which already orchestrates this work, was invoked zero
+    # times. Naming a skill left somebody having to remember the order.
+    rc, ctx, err = run("client ke liye naya website banao")
+    ok("a build request hands over the whole chain, not one skill",
+       "one job" in ctx and "build-route" in ctx and "responsive-qa" in ctx)
+    ok("the chain is numbered, so there is an order to work through",
+       "1. build-route" in ctx and "9. fix-job" in ctx)
+    ok("every step names the file that proves it happened",
+       ctx.count("->") >= 9, ctx.count("->"))
+    ok("and says plainly that no file means not done",
+       "does not exist on disk is NOT done" in ctx)
+    ok("it says to do it rather than report it",
+       "rather than reporting it" in ctx)
+    ok("a skipped step has to be named, which is the honest half",
+       "never silently" in ctx)
+    ok("the visitor's view is in the chain, not optional",
+       "screenshots" in ctx)
+    ok("so is what a stranger can read out of the site",
+       "exposure.json" in ctx)
+    ok("and a real lead, not a form that merely submits",
+       "test submission that arrived" in ctx)
+
+    rc, ctx, err = run("ab site live karna hai")
+    ok("a launch is handed over as a gate, not a step",
+       "gate, not a step" in ctx and "migration-parity" in ctx)
+    ok("the launch chain insists on the live domain, not a preview URL",
+       "never a preview URL" in ctx)
+    ok("and on a way back, written before the way forward",
+       "rollback" in ctx)
+
+    rc, ctx, err = run("naya client aaya hai")
+    ok("a new client is read, and the plan says change nothing",
+       "Change nothing today" in ctx and "site-recon" in ctx)
+    ok("intake has no apply step in its plan", "fix-job --type intake" in ctx)
+
+    HINDI_BUILD = u"\u0935\u0947\u092c\u0938\u093e\u0907\u091f \u092c\u0928\u093e \u0926\u094b"
+    HINDI_LIVE = u"\u0932\u093e\u0907\u0935 \u0915\u0930 \u0926\u094b"
+    ok("those plan words have no Latin letter to match on instead",
+       not re.search(r"[A-Za-z]", HINDI_BUILD + HINDI_LIVE))
+    ok("a Devanagari build request fires the build plan",
+       "build-route" in run(HINDI_BUILD)[1])
+    ok("a Devanagari launch request fires the launch plan",
+       "gate, not a step" in run(HINDI_LIVE)[1])
+
+    # The plans must stay rare. A plan on every request is a plan nobody reads.
+    for ordinary in ["form ka status batao", "ye pdf dekho",
+                     "mobile pe check karo", "client ko reply likho"]:
+        c = run(ordinary)[1]
+        ok("no plan on an ordinary request: %r" % ordinary[:24],
+           "one job" not in c and "gate, not a step" not in c, repr(c[:40]))
+    ok("but those ordinary requests still got their skills",
+       "Skills that cover" in run("form ka status batao")[1])
+    ok("a plan fits in its own larger budget",
+       len(run("naya website banao")[1]) <= R.PLAN_BUDGET)
+    ok("every skill a plan names is a skill that exists on disk",
+       all(any(part.strip().split()[0] in os.listdir(R.MASTER)
+               for part in w.split("+"))
+           for _, _, steps in R.PLANS for w, _ in steps
+           if not w.startswith(("fix-job --", "rollback"))),
+       [w for _, _, st in R.PLANS for w, _ in st])
+
+    # ---------------------------- only the person's own prompts, not the harness
+    # Every marker below is a real opening taken off this machine's transcript.
+    for junk in [
+        "<task-notification>\n<task-id>bq1</task-id>\nstatus: completed, form",
+        "[SYSTEM NOTIFICATION - NOT USER INPUT]\nBackground command status: form",
+        "<system-reminder>\nthe contact form status changed\n</system-reminder>",
+        "<artifact-content-authored-by-others/>\nform and lead status",
+        "This session is being continued from a previous conversation. "
+        "The form status was pending",
+        "[Image: source: C:\\tmp\\form-status.png]",
+        "<ci-monitor-event>\nform check status: failing\n</ci-monitor-event>",
+    ]:
+        rc, ctx, err = run(junk)
+        ok("silent on harness input %r" % junk[:26], ctx == "" and rc == 0,
+           repr(ctx[:40]))
+    rc, ctx, err = run("form ka status batao")
+    ok("but a real prompt holding the same words still fires", "forms-and-leads" in ctx)
+    # A skill being edited right now makes master newer than installed, which
+    # is normal and must not turn a chatty prompt into a notification.
+    ok("a drift note never speaks on its own, only beside a real hint",
+       run("thanks bhai")[1] == "" and run("haan")[1] == "")
+    ok("the marker test is not vacuous: those strings do hold live triggers",
+       "forms-and-leads" in run("status: completed, form")[1])
+
+    ok("a short trigger needs to stand as a word, not sit inside another",
+       R.hits("the seasoning was good and we had fun", ["seo"]) == [] and
+       R.hits("check the seo please", ["seo"]) == ["seo"])
+
+    # ------------------------------------------------- it can never block a turn
+    for bad in ["not json at all", "{", '{"prompt":', "[]", '{"prompt":null}',
+                '{"prompt":12345}', '{"prompt":{"a":1}}', "\x00\x01\x02",
+                '{"prompt":"' + "x" * 60000 + '"}']:
+        rc, ctx, err = run(None, raw=bad)
+        ok("survives %r" % bad[:26], rc == 0 and err.strip() == "",
+           "rc=%d err=%r" % (rc, err[:60]))
+
+    rc, ctx, err = run("form test karo")
+    ok("stdout is valid JSON with the right event name",
+       ctx and ctx != "<<unparseable>>")
+
+    # -------------------------------------------------------------- it is fast
+    t = time.time()
+    for _ in range(6):
+        run("is site ka contact form kaam nahi kar raha")
+    per = (time.time() - t) / 6
+    ok("fast enough that nobody turns it off", per < 1.0, "%.0f ms" % (per * 1000))
+    ok("the cache file was written and is keyed on the skills' mtime",
+       os.path.isfile(R.CACHE) and
+       "stamp" in json.loads(io.open(R.CACHE, encoding="utf-8").read()))
+
+    # ------------------------------------------------- it reports its own drift
+    ok("drift() compares master against installed and returns a string or None",
+       R.drift() is None or isinstance(R.drift(), str), repr(R.drift())[:70])
+
+    bad_dashes = [l for l in io.open(HOOK, encoding="utf-8")
+                  if u"—" in l or u"–" in l]
+    ok("no em or en dashes in the hook or its output", not bad_dashes)
+
+    print("")
+    print("%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
+    sys.exit(0 if all(RESULTS) else 1)
+
+
+if __name__ == "__main__":
+    main()

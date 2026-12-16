@@ -146,6 +146,33 @@ def main():
         rc, ctx, err = run(quiet)
         ok("silent on %r" % (quiet[:22] or "empty"), ctx == "" and rc == 0)
 
+    # ------------------------------------------ the word boundary, every script
+    # The boundary around a short trigger was [a-z0-9], a Latin alphabet and
+    # nothing else, so every short Devanagari trigger matched inside longer
+    # Devanagari words while the Latin ones did not. One rule, applied to one
+    # script. Hindi is how this user's voice messages arrive, so the half that
+    # was wrong is the half that is used most.
+    LEAD = u"\u0932\u0940\u0921"            # lead
+    LEADER = u"\u0932\u0940\u0921\u0930"   # leader: lead plus one letter
+    MATRA = u"\u0932\u0940\u0921\u093e"    # lead plus a vowel sign
+    ok("those probes really are Devanagari, with no Latin to match instead",
+       not re.search(r"[A-Za-z]", LEAD + LEADER + MATRA))
+    ok("a short Devanagari trigger matches when it stands as a word",
+       R.hits(LEAD + u" aaya", [LEAD]) == [LEAD])
+    ok("but not inside a longer Devanagari word",
+       R.hits(LEADER + u" ne bola", [LEAD]) == [],
+       "the bug: the old boundary only knew a-z0-9")
+    ok("and not with a vowel sign hanging off it",
+       R.hits(MATRA, [LEAD]) == [],
+       "a combining mark is not matched by \\w, checked rather than assumed")
+    ok("Latin short triggers keep the behaviour they already had",
+       R.hits("seo karo", ["seo"]) == ["seo"]
+       and R.hits("seoul me", ["seo"]) == []
+       and R.hits("formal reply", ["form"]) == []
+       and R.hits("form bhejo", ["form"]) == ["form"])
+    ok("a digit trigger still stands on its own",
+       R.hits("404 page", ["404"]) == ["404"])
+
     # ------------------------------------------------------------- run plans
     # The measured problem these answer: across 71 recorded sessions a skill
     # entered only 22 of them, nine of the twenty-five were never invoked once,

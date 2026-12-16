@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Does the claim gate fire exactly when it should, and never otherwise?"""
-import atexit, io, json, os, shutil, subprocess, sys, tempfile
+import atexit, io, json, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYS = os.path.dirname(HERE)
@@ -39,6 +39,14 @@ def run(tpath, sid="s1", cwd=TEST_FOLDER):
         input=json.dumps({"session_id": sid, "transcript_path": tpath,
                           "cwd": cwd, "hook_event_name": "Stop"}),
         capture_output=True, text=True)
+    # A crash in the hook exits non-zero and writes nothing to stdout, which
+    # reads here as "not blocked". Every `-> allowed` case in this file would
+    # then pass on a gate that was not running at all. Said out loud instead,
+    # so a broken gate fails the suite rather than satisfying half of it.
+    if p.returncode != 0 or (p.stderr or "").strip():
+        print("FAIL  the gate itself crashed: rc=%s %s"
+              % (p.returncode, (p.stderr or "").strip().split("\n")[-1][:90]))
+        RESULTS.append(False)
     blocked = False
     reason = ""
     if p.stdout.strip():
@@ -60,6 +68,13 @@ WRITE = ("Write", {"file_path": os.path.join(TEST_FOLDER, "build.py"),
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     os.makedirs(TEST_FOLDER, exist_ok=True)
+    # Where hook.log stood before this suite ran. The log checks below read
+    # only what this run appended: reading the whole file made them fail on any
+    # line an earlier run had left behind, so a single bad line poisoned every
+    # run afterwards and the suite could not be trusted to go back to green.
+    logp0 = os.path.join(SYS, "hook.log")
+    log_was = os.path.getsize(logp0) if os.path.isfile(logp0) else 0
+
     tmp = tempfile.mkdtemp(prefix="gate_")
     t = os.path.join(tmp, "t.jsonl")
     state = os.path.join(SYS, "gate-state.json")
@@ -599,6 +614,53 @@ def main():
     reset()
     if saved is not None:
         io.open(state, "w", encoding="utf-8").write(saved)
+    # --------------------------------- the payload shapes the harness sends
+    # hook.log held 123 identical tracebacks, every one of them
+    # "Expecting value: line 1 column 1 (char 0)" from json.loads. str.strip()
+    # does not remove U+FEFF, so a BOM-prefixed payload passed the emptiness
+    # guard and then failed to parse, and when it threw the gate exited without
+    # checking anything. A claim it should have stopped went out instead.
+    reset(); transcript(t, "Done. Live.", [WRITE])
+    raw = json.dumps({"session_id": "bom1", "transcript_path": t,
+                      "cwd": TEST_FOLDER, "hook_event_name": "Stop"})
+    pb = subprocess.run([PY, "-X", "utf8", os.path.join(HERE, "hook_claim_gate.py")],
+                        input=b"\xef\xbb\xbf" + raw.encode("utf-8"),
+                        capture_output=True)
+    got = {}
+    try:
+        got = json.loads(pb.stdout.decode("utf-8")) if pb.stdout.strip() else {}
+    except Exception:
+        pass
+    ok("a payload carrying a byte order mark is still read and still blocks",
+       got.get("decision") == "block",
+       (pb.stderr or b"").decode("utf-8", "replace").strip().split("\n")[-1][:80])
+
+    pj = subprocess.run([PY, "-X", "utf8", os.path.join(HERE, "hook_claim_gate.py")],
+                        input=b"this is not json", capture_output=True)
+    ok("a payload that is genuinely not JSON does not crash the hook",
+       pj.returncode == 0 and not (pj.stderr or b"").strip(),
+       "rc=%d %s" % (pj.returncode,
+                     (pj.stderr or b"").decode("utf-8", "replace")[:70]))
+
+    # --------------------------------------- the log says what the gate DID
+    # log() was called from one place, the error handler, so the file recorded
+    # only failures and carried no timestamps. There was no way to tell whether
+    # the gate had ever blocked anything, or when the errors started.
+    logp = os.path.join(SYS, "hook.log")
+    txt = ""
+    if os.path.isfile(logp):
+        with io.open(logp, "rb") as fh:
+            fh.seek(log_was)
+            txt = fh.read().decode("utf-8", "replace")
+    lines = [l for l in txt.split("\n") if l.strip()]
+    ok("the gate records a block, not only its own errors",
+       any("BLOCKED" in l for l in lines), "%d line(s) in hook.log" % len(lines))
+    ok("every line it writes carries a date and a time",
+       bool(lines) and all(re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}  ", l)
+                           for l in lines if not l.startswith("    ")),
+       next((l[:50] for l in lines
+             if not re.match(r"^\d{4}-\d{2}-\d{2} ", l) and not l.startswith("    ")), ""))
+
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.rmtree(TEST_FOLDER, ignore_errors=True)
 

@@ -374,20 +374,36 @@ def main():
     if ctx:
         print("context system: %d file(s) into %s" % (ctx, CTX_DST))
 
+    hook_trouble = None
     if "--no-hooks" in sys.argv:
         print("hooks: left alone (--no-hooks)")
     else:
         why = register_hooks()
         if why:
             print("hooks: %s" % why)
+            # and leave with a failure. This printed the reason and then
+            # returned 0 under a headline reading "all checksums match", so an
+            # install with no hooks registered looked exactly like a good one,
+            # and nothing calling this from a script could tell.
+            hook_trouble = why
         else:
             got = hooks_registered()
             print("hooks: %d registered in ~/.claude/settings.json (%s)"
                   % (len(got), ", ".join(sorted(set(e for e, _ in got)))))
+            # Registration reporting success while settings.json carries
+            # nothing is the failure this cannot afford to call a success.
+            if not got:
+                print("hooks: registration reported success but settings.json "
+                      "carries none of ours")
+                hook_trouble = "none registered"
     if WORKSPACE.encode("utf-8") != AUTHORED_ROOT:
         print("paths in the skill documents rewritten to %s" % WORKSPACE)
     print("Claude Code reads skills at session start, so they become available")
     print("in the NEXT session. Run `python install.py --status` to confirm.")
+    if hook_trouble:
+        print()
+        print("INSTALL INCOMPLETE: %s" % hook_trouble)
+        return 1
     return 0
 
 

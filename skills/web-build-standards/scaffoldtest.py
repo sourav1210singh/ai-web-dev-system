@@ -4,7 +4,8 @@
 A starter template that claims to meet the standards and is never measured
 against them is a claim, which is the thing this whole system exists to stop.
 So this generates a site, serves it, and runs the real passes - `seo.js`,
-`a11y.js` and `security.js` - against the output. No blockers allowed.
+`a11y.js`, `rqa.js` and `security.js` - against the output, and opens it at
+widths from a 360px phone to a 2560px desktop. No blockers allowed.
 
 If a standard changes and the scaffold stops meeting it, this fails. That is
 the point of it.
@@ -270,6 +271,33 @@ try:
         invis = [row for row in a.get("rows", [])
                  if (row.get("focus") or {}).get("invisible")]
         ok("focus is visible on every control", not invis)
+
+        # The visitor's own view, at real widths. This file ran seo, a11y and
+        # security and never rqa.js, and that is exactly how the scaffold came
+        # to ship with a stat figure printed straight through the paragraph
+        # beside it at 1920 and 2560: three passes said clean, and the one
+        # pass that opens the page at a desktop width was not among them.
+        p = run_node("responsive-qa/rqa.js", base, os.path.join(qa, "rqa"),
+                     ["--widths", "360,768,1440,2560"])
+        rq = json.loads(io.open(os.path.join(qa, "rqa", "findings.json"),
+                                encoding="utf-8").read())
+        vps = rq.get("viewports") or []
+        ok("the scaffold was opened at a phone width and a 2560px desktop",
+           {360, 2560} <= set(v.get("width") for v in vps),
+           [v.get("width") for v in vps])
+        rfind = [f for v in vps for f in (v.get("findings") or [])]
+        blockers = [f for f in rfind if f.get("sev") == "BLOCKER"]
+        ok("no blocker at any width", not blockers,
+           [f.get("kind") for f in blockers] or "clean")
+        ok("nothing on the page is printed on top of anything else",
+           not [f for f in rfind if f.get("kind") == "text-overlap"],
+           [f.get("msg", "")[:70] for f in rfind
+            if f.get("kind") == "text-overlap"] or "clean")
+        ok("and a screenshot exists at every width, to be looked at",
+           all(v.get("screenshot") and os.path.isfile(v["screenshot"])
+               for v in vps) and bool(vps),
+           "%d of %d" % (sum(1 for v in vps if v.get("screenshot")
+                             and os.path.isfile(v["screenshot"])), len(vps)))
 
         p = run_node("security-pass/security.js", base, os.path.join(qa, "sec"))
         s = json.loads(io.open(os.path.join(qa, "sec", "security.json"),

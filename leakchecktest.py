@@ -30,6 +30,11 @@ RESULTS = []
 CLIENT_ONE = "Kronofex"              # single word, becomes one term
 CLIENT_TWO = "Zephyr Dynamics"       # two words, phrase only
 GENERIC_FOLDER = "reports"           # ours, must never become a term
+# A second one, because the first was added after "reports" turned 103
+# occurrences of an ordinary English word into findings, and then the identical
+# thing happened again with "tools": 80 of this repository's 88. One worked
+# example in a test proves the mechanism exists, not that the list is right.
+GENERIC_FOLDER_TWO = "tools"         # ours too, and an ordinary English word
 
 
 def ok(name, cond, extra=""):
@@ -49,6 +54,19 @@ def secrets():
         "home path": "C:" + chr(92) + "Users" + chr(92) + "someone" + chr(92),
         "email": "jane" + chr(64) + "clientmail" + ".com",
         "supabase": ("q" * 20) + "." + "supabase" + ".co",
+        # Keys recognised by their own shape. The credential pattern needs an
+        # `api_key = ...` assignment, so a key pasted bare into a note or a
+        # markdown table went past the scan entirely. Found by planting a real
+        # Anthropic key in the repository and watching it report CLEAN.
+        "anthropic key": "sk-" + "ant-" + "api03-" + ("A" * 40),
+        "openai key": "sk-" + "proj-" + ("b" * 40),
+        "github token": "gh" + "p_" + ("c" * 36),
+        "aws key id": "AK" + "IA" + ("Z" * 16),
+        "google api key": "AI" + "za" + ("e" * 35),
+        "slack token": "xo" + "xb-" + "123456789-" + ("d" * 12),
+        "stripe key": "sk_" + "live_" + ("9" * 24),
+        "jwt": ("ey" + "JhbGciOiJIUzI1NiJ9" + "." + "ey" + "JzdWIiOiIxMjM0NTY3ODkwIn0"
+                + "." + ("k" * 20)),
     }
 
 
@@ -63,6 +81,20 @@ def quiet():
         "retina image": "logo" + chr(64) + "2x" + ".png",
         "ordinary word": "This tool reports what it measured.",
         "one word of a phrase": "Zephyr alone is not the client.",
+        # Our own tools folder put the ordinary English word into the client
+        # list, and 80 of this repository's 88 findings were that word in
+        # prose. A scan with 88 standing false positives is a scan nobody
+        # reads, which is how a real finding goes past.
+        "our own tools folder": "The tools table lists every tool here.",
+        "a vendor, not a client": "The site embeds a calendly booking widget.",
+        # An ordinary base64 blob is not a JWT: a JWT is three dot-separated
+        # parts and begins eyJ, because that is a brace and a quote encoded.
+        "base64 that is not a token": "data = " + ("Zm9vYmFyYmF6cXV4" * 4),
+        # The vendors publish these two as examples and the security tests
+        # here plant them on purpose. Exempt by their exact value, never by
+        # the file they sit in: a real key in a test file is still a key.
+        "aws own example": "AK" + "IAIOSFODNN7" + "EXAMPLE",
+        "stripe own example": "sk_" + "live_" + "4eC39HqLyjWDarjtT1zd",
     }
 
 
@@ -73,7 +105,7 @@ def build(root, with_leaks):
     shutil.copy2(os.path.join(HERE, "leakcheck.py"),
                  os.path.join(repo, "leakcheck.py"))
 
-    for name in (CLIENT_ONE, CLIENT_TWO, GENERIC_FOLDER):
+    for name in (CLIENT_ONE, CLIENT_TWO, GENERIC_FOLDER, GENERIC_FOLDER_TWO):
         os.makedirs(os.path.join(root, name), exist_ok=True)
 
     # a domain and a platform, both in a project memory
@@ -141,6 +173,8 @@ def main():
         # ------------------------------------------------- it stays quiet
         ok("a folder of ours is not a client",
            GENERIC_FOLDER not in out.lower().split(), out[-120:])
+        ok("and neither is the second one, whose name is an ordinary word",
+           GENERIC_FOLDER_TWO not in out.lower().split(), out[-120:])
         ok("a platform named in a memory is not a client",
            "webflow" not in out.lower(), out[-120:])
         ok("one ordinary word of a two word client is not a term by itself",
@@ -153,7 +187,10 @@ def main():
         found = out.lower()
         for label in ("client name 'kronofex'", "private key", "credential",
                       "bearer token", "public ipv4", "home path",
-                      "personal email", "supabase ref"):
+                      "personal email", "supabase ref",
+                      "anthropic key", "openai key", "github token",
+                      "aws key id", "google api key", "slack token",
+                      "stripe key", "jwt"):
             ok("it reports %s" % label, label in found,
                "" if label in found else out[-200:])
         ok("it finds the two word client as a phrase",

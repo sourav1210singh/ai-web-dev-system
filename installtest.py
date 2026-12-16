@@ -124,12 +124,19 @@ def main():
                    for g in gs for h in (g.get("hooks") or [])]
         ok("the hooks were registered in the new settings file",
            len(entries) == 5, len(entries))
+        # `entries and` on both, because all([]) is True. With no hooks
+        # registered at all this printed one FAIL and then two PASSes saying
+        # every hook was correct, which is the same shape as the safety check
+        # that reported CLEAN for a month against an empty client list.
         ok("every hook runs the interpreter that installed it",
-           all(h.get("command") == sys.executable for _, h in entries),
-           [h.get("command") for _, h in entries][:1])
+           bool(entries) and all(h.get("command") == sys.executable
+                                 for _, h in entries),
+           [h.get("command") for _, h in entries][:1] or "no hooks to check")
         ok("every hook points inside the new root",
-           all(work in (h.get("args") or [""])[-1] for _, h in entries),
-           [(h.get("args") or [""])[-1] for _, h in entries][:1])
+           bool(entries) and all(work in (h.get("args") or [""])[-1]
+                                 for _, h in entries),
+           [(h.get("args") or [""])[-1] for _, h in entries][:1]
+           or "no hooks to check")
         ok("the claim gate is among them",
            any("claim_gate" in (h.get("args") or [""])[-1] for _, h in entries))
 

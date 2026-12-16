@@ -268,12 +268,31 @@ def load_index():
     return idx
 
 
+# What counts as "still inside a word" on either side of a short trigger.
+#
+# The boundary used to be [a-z0-9], which is a Latin alphabet and nothing else.
+# Devanagari characters are not in it, so every short Devanagari trigger
+# matched inside longer Devanagari words: \u0932\u0940\u0921 (lead) fired on
+# \u0932\u0940\u0921\u0930 (leader), while the Latin "lead" correctly did not
+# fire on "leads". The same rule, applied to one script only.
+#
+# \w covers letters and digits in every script, but NOT a Devanagari combining
+# mark: re.match(r"\w", "\u093e") is False, measured rather than assumed. So
+# the vowel signs, the virama and the nasal signs are named explicitly, or a
+# trigger would still match with a matra hanging off it.
+WORDISH = (r"[\w"
+           r"\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963"
+           r"\u0981-\u0983\u09bc-\u09cd"      # Bengali, same shape
+           r"]")
+
+
 def hits(text, phrases):
     """A short phrase must stand as a word; a long one may sit inside another."""
     found = []
     for p in phrases:
         if len(p) <= 4:
-            if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(p), text):
+            if re.search(r"(?<!%s)%s(?!%s)" % (WORDISH, re.escape(p), WORDISH),
+                         text):
                 found.append(p)
         elif p in text:
             found.append(p)

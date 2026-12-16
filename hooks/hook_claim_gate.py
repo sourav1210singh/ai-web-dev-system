@@ -10,7 +10,7 @@ every error is swallowed and logged.
 
 Off switch:  python install.py --gate off
 """
-import io, json, os, re, sys, traceback
+import io, json, os, re, sys, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYS = os.path.dirname(HERE)
@@ -102,9 +102,29 @@ EVIDENCE_BASH = re.compile(
 
 
 def log(msg):
+    """One dated line per entry, and the file never grows without bound.
+
+    This was called from exactly one place, the error handler, so hook.log held
+    123 tracebacks and not one record of the gate blocking or allowing
+    anything. There was no way to answer "is it running", "has it ever
+    blocked", or "when did these start", and no timestamps to answer the last
+    one with. A log that only records failures reads as a gate that only fails.
+    """
     try:
+        # 2 MB is a lot of lines and still opens instantly. Keeping the tail
+        # rather than truncating, because the useful entry is the recent one.
+        try:
+            if os.path.getsize(LOG) > 2 * 1024 * 1024:
+                keep = io.open(LOG, encoding="utf-8", errors="replace"
+                               ).read()[-1024 * 1024:]
+                io.open(LOG, "w", encoding="utf-8").write(
+                    keep[keep.find("\n") + 1:])
+        except OSError:
+            pass
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
         with io.open(LOG, "a", encoding="utf-8") as fh:
-            fh.write(msg.rstrip() + "\n")
+            for i, line in enumerate(msg.rstrip().split("\n")):
+                fh.write("%s  %s%s\n" % (stamp, "    " if i else "", line))
     except Exception:
         pass
 
@@ -406,7 +426,20 @@ def changed_something(tools):
 
 def main():
     raw = sys.stdin.read()
-    payload = json.loads(raw) if raw.strip() else {}
+    # Strip a byte order mark before parsing. Every one of the 123 GATE ERROR
+    # tracebacks in hook.log was `Expecting value: line 1 column 1 (char 0)`
+    # from this line: str.strip() does not remove U+FEFF, because it is not
+    # whitespace, so a BOM-prefixed payload passed the guard and then failed to
+    # parse. Reproduced by feeding this hook a BOM and watching the count go
+    # from 123 to 124. When it threw, the gate exited without checking, so the
+    # claim it was there to stop went out.
+    raw = raw.lstrip("\ufeff\ufffe")
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        log("GATE SKIPPED  unparseable payload, %d byte(s), starts %r"
+            % (len(raw), raw[:40]))
+        return
     if not enabled():
         return
     tpath = payload.get("transcript_path") or ""
@@ -460,6 +493,7 @@ def main():
         except Exception:
             pass
         c.heartbeat("Gate", "BLOCKED: visual claim '%s', never looked at it" % claim)
+        log("BLOCKED  visual claim with no screenshot looked at")
         sys.stdout.write(json.dumps({"decision": "block", "reason": (
             "This reply says \"%s\" about something a person judges with their "
             "eyes, and nothing in this turn looked at it.%s\n\n"
@@ -514,6 +548,7 @@ def main():
         reason += ("\n\nNote: this turn quotes another tool's own report. That is "
                    "a claim to verify, not evidence.")
 
+    log("BLOCKED  %s" % reason.split("\n")[0][:160])
     sys.stdout.write(json.dumps({"decision": "block", "reason": reason}))
 
 

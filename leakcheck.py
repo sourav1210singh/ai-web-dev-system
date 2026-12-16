@@ -39,6 +39,13 @@ GENERIC = {"all", "check", "extra", "use", "water", "green", "environment",
            "hero", "river", "mount", "studio", "group", "media", "design",
            "dashboard", "portal", "admin", "client", "project", "system",
            "template", "demo", "test", "site", "sites", "page", "pages",
+           # Our own tools folder. It put the ordinary English word "tools"
+           # into the client list, and then 80 of the 88 findings in this repo
+           # were the word appearing in prose and in variable names. A check
+           # with 88 standing false positives is a check nobody reads, which is
+           # how a real one would have gone past. Third time this exact shape
+           # has appeared here, after "reports" and "border-box".
+           "tools", "tool",
            # A deliverables folder of our own is not a client. A folder called
            # "reports" turned every occurrence of the ordinary English word in
            # this repo into a finding, 103 of them, all false. The tools here
@@ -57,6 +64,10 @@ PLATFORMS = {
     "wordpress", "webflow", "squarespace", "shopify", "framer", "elementor",
     "figma", "typekit", "gravatar", "linkedin", "playwright", "tailwind",
     "hubspot", "mailchimp", "notion", "airtable", "screamingfrog", "semrush",
+    # Scheduling and support vendors a client's recon report names, the same
+    # way it names an analytics vendor below. Eight findings, all of them this
+    # repo's own documentation saying which booking tools a site embeds.
+    "calendly", "calendar", "intercom", "zendesk", "typeform",
     # Analytics and ads vendors. A recon report records a client's measurement
     # IDs, which puts these domains in that project's memory, and then every
     # skill that has to name the collector to check it reads as a leak.
@@ -70,6 +81,27 @@ SECRETS = [
         r"(?i)\b(api[_-]?key|secret|token|passwd|password|client[_-]?secret)\b"
         r"\s*[=:]\s*['\"]?[A-Za-z0-9_\-\.]{16,}")),
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    # Keys recognised by their own shape, with no assignment needed. The
+    # pattern above only fires on `api_key = "..."`, so a key pasted into a
+    # note, a comment, a markdown table or a URL went straight past it. Found
+    # by planting a real Anthropic key in this folder and watching the scan
+    # report CLEAN. A live Google key has already been found sitting inside
+    # three skill documents on this machine, which is exactly this shape.
+    ("anthropic key", re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}")),
+    ("openai key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}")),
+    ("github token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}"
+                                r"|\bgithub_pat_[A-Za-z0-9_]{50,}")),
+    ("aws key id", re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")),
+    # Google's own form. AIza then 35 of that set, and nothing else looks like
+    # it, so this does not need a word before it to be sure.
+    ("google api key", re.compile(r"\bAIza[A-Za-z0-9_\-]{35}\b")),
+    ("slack token", re.compile(r"\bxox[baprs]-[A-Za-z0-9\-]{10,}")),
+    ("stripe key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}")),
+    # A JWT is three dot-separated base64url parts and always starts eyJ,
+    # because that is {" encoded. Length floors on the first two parts keep an
+    # ordinary base64 blob in a fixture from matching.
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\."
+                       r"[A-Za-z0-9_\-]{10,}")),
     ("bearer token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9_\-\.]{20,}")),
     ("supabase ref", re.compile(r"\b[a-z]{20}\.supabase\.co")),
     # Private ranges are skipped, and so are the ranges reserved for
@@ -96,6 +128,17 @@ SECRETS = [
         r"|woff2?|ttf|eot|pdf|zip|mp4|webm|mp3|wav)\b)"
         r"[\w-]+\.[\w.]{2,12}\b")),
 ]
+
+
+# Credentials the vendors themselves publish as examples, which the security
+# tests here plant on purpose to prove those tools find a key. Exempted by
+# their exact value, never by the file they sit in: a real key in a test file
+# is still a real key, and "it is only a fixture" is how one gets published.
+# Both of these appear in the vendors' own public documentation.
+PUBLISHED_EXAMPLES = {
+    "AKIAIOSFODNN7EXAMPLE",                 # AWS's documented example key id
+    "sk_live_4eC39HqLyjWDarjtT1zd",         # Stripe's documented sample key
+}
 
 
 def client_terms():
@@ -215,7 +258,7 @@ def main():
                     hits.append(("client name '%s'" % t, rel, i, line.strip()[:90]))
             for label, rx in SECRETS:
                 m = rx.search(line)
-                if m:
+                if m and m.group(0) not in PUBLISHED_EXAMPLES:
                     hits.append((label, rel, i, line.strip()[:90]))
 
         # A client name written across a line break is invisible to a

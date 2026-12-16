@@ -274,11 +274,31 @@ def page_facts(html, base):
 
 # ------------------------------------------------------------------ main
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
         print(__doc__)
-        return 2
+        # Asking what a tool does is not an error, and it is certainly not a
+        # domain. `--help` went straight into the domain variable, and this
+        # created a folder called recon---help in whatever directory it was
+        # run from. Found in this workspace, where it left one behind.
+        return 0 if len(sys.argv) > 1 else 2
     raw = sys.argv[1].strip()
-    domain = re.sub(r"^https?://", "", raw).split("/")[0].lstrip("www.").lower()
+    host = re.sub(r"^https?://", "", raw).split("/")[0].lower()
+    # One leading "www." only, removed as a prefix.
+    #
+    # This was .lstrip("www.") for a long time. lstrip takes a SET of
+    # characters, not a prefix, so it ate every leading w and dot: web.com
+    # became eb.com and wisdom.io became isdom.io. Recon would then have run
+    # against a domain that is not the client's and reported on it as though
+    # it were. Measured, not reasoned about.
+    if host.startswith("www."):
+        host = host[4:]
+    domain = host
+    # A domain, or nothing happens. Without this, any stray argument became a
+    # folder name and the run went ahead against it.
+    if not re.match(r"^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$", domain):
+        sys.stderr.write("not a domain: %r\n" % raw)
+        sys.stderr.write("usage: recon.py <domain> [--out DIR]\n")
+        return 2
     outdir = os.path.abspath(sys.argv[sys.argv.index("--out") + 1]
                              if "--out" in sys.argv else "recon-" + domain)
     os.makedirs(outdir, exist_ok=True)

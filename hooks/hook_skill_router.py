@@ -181,10 +181,61 @@ NOT_A_PROMPT = (
 )
 
 
+# The injected blocks that arrive wrapped in a tag, and so can be cut out
+# cleanly. The rest of NOT_A_PROMPT is plain text with no closing marker.
+WRAPPED = (("<system-reminder>", "</system-reminder>"),
+           ("<task-notification>", "</task-notification>"),
+           ("<ci-monitor-event>", "</ci-monitor-event>"))
+
+
+def strip_injected(text):
+    """The person's own words, with the harness's wrapped blocks cut out."""
+    out = text
+    for open_t, close_t in WRAPPED:
+        while True:
+            i = out.find(open_t)
+            if i < 0:
+                break
+            j = out.find(close_t, i)
+            if j >= 0:
+                out = out[:i] + out[j + len(close_t):]
+            else:
+                # No closing tag. Whether the rest belongs to the person turns
+                # on WHERE the tag is, not on whether it was closed: a real
+                # task notification arrives unclosed and starts the text, which
+                # routertest caught the moment the first guess said otherwise.
+                # At the start, everything after it is the harness's. Mid-text,
+                # it is a tag the person typed, so only the tag goes.
+                if out[:i].strip():
+                    out = out[:i] + out[i + len(open_t):]
+                else:
+                    out = out[:i]
+    return out
+
+
 def is_a_prompt(text):
-    """A real request from the person, not something the harness injected."""
-    head = text.lstrip()
-    return not any(m in head[:400] for m in NOT_A_PROMPT)
+    """A real request from the person, not something the harness injected.
+
+    This was a substring search over the first 400 characters, so a real
+    request that merely QUOTED one of these markers was dropped and the person
+    got no skills for it. Asking about the system's own hooks is a normal
+    thing to do here, and that is exactly the request it silently refused.
+
+    The markers mark injected blocks, so the question is whether anything of
+    the person's own is left once those blocks are cut out. A prompt that is
+    only an injected block has nothing left; a prompt that quotes one still
+    has its own words.
+    """
+    # No startswith shortcut here. A prompt that OPENS with a system reminder
+    # and then carries the person's own words is still their prompt, and that
+    # is the ordinary shape of one in this harness.
+    rest = strip_injected(text)
+    # The unwrapped markers have no closing tag to cut to, so if one of those
+    # is present the text is treated as injected, as before.
+    for m in NOT_A_PROMPT:
+        if not any(m == o for o, _ in WRAPPED) and m in rest:
+            return False
+    return len(rest.strip()) >= 3
 
 
 def read_prompt():
@@ -299,6 +350,34 @@ def hits(text, phrases):
     return found
 
 
+# Words that are real triggers for their skill but also ordinary words
+# somewhere else. On their own they are not enough; with any second phrase
+# from the same skill they count normally.
+# A phrase that is a real trigger for its skill AND an ordinary word in some
+# other world, with the words that mean the other world is the one in play.
+#
+# The blanket version of this rule listed thirteen words and cancelled any
+# single match among them. Eight of the thirteen were never declared by a skill
+# at all, and cancelling the other five broke three real triggers that were
+# measured going silent: "template se banao", "theme file edit karo" and
+# "site ko watch pe daal do". Only "plugin" has the problem this is for, and
+# only when the request names the other world.
+AMBIGUOUS = {
+    "plugin": ("claude code", "claude-code", ".plugin", "mcp", "skill",
+               "hook", "subagent", "slash command"),
+}
+
+
+def cancelled(h, low):
+    """True when a skill's only match is a word the request means otherwise."""
+    if len(h) != 1:
+        return False
+    others = AMBIGUOUS.get(h[0])
+    return bool(others) and any(o in low for o in others)
+
+
+
+
 def drift():
     """The failure this system had no detector running for: the copy Claude
     loads is not the copy that was edited."""
@@ -320,12 +399,20 @@ def main():
         sys.exit(0)
     if not is_a_prompt(text):
         sys.exit(0)
-    low = text.lower()
+    # Match on the person's words, not on the harness's. A system reminder
+    # listing the project rules contains "website", "form" and "client", and
+    # those were being counted as if the person had typed them.
+    low = strip_injected(text).lower()
 
     idx = load_index()
     scored = []
     for name, phrases in idx.items():
         h = hits(low, phrases)
+        # "ye claude code plugin dekho" pulled in wordpress-work on the single
+        # word "plugin", twice noticed in real use. Cancelled only when the
+        # request also names the world the word belongs to instead.
+        if cancelled(h, low):
+            h = []
         if h:
             scored.append((len(h), name, h))
     scored.sort(key=lambda r: (-r[0], r[1]))

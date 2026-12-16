@@ -261,6 +261,55 @@ def main():
     ok("the marker test is not vacuous: those strings do hold live triggers",
        "forms-and-leads" in run("status: completed, form")[1])
 
+    # ------------------------- a quoted marker is not an injected marker
+    # The old rule searched the first 400 characters for a marker and dropped
+    # the whole prompt if it found one, so asking about this system's own hooks
+    # got no skills at all. The markers mark BLOCKS: what matters is whether
+    # the person's own words survive once the blocks are cut out.
+    SR = "<system-reminder>"
+    ok("a prompt that quotes a marker mid-sentence is still a prompt",
+       "forms-and-leads" in run("mera " + SR + " wala form kyun toota hai")[1])
+    ok("a reminder followed by the person's words routes on those words",
+       "forms-and-leads" in run(SR + "rules\n</system-reminder>\nform fix karo")[1])
+    ok("the person's words before a reminder are not lost either",
+       "forms-and-leads" in run("form fix karo\n" + SR + "rules\n</system-reminder>")[1])
+    ok("and the reminder's own words are NOT counted as the person's",
+       run(SR + "every client website needs a contact form and SEO"
+           "\n</system-reminder>\nnamaste bhai")[1] == "",
+       repr(run(SR + "every client website needs a contact form and SEO"
+                "\n</system-reminder>\nnamaste bhai")[1][:40]))
+    ok("strip_injected keeps the sentence a quoted tag sits in",
+       "kyun toota" in R.strip_injected("mera " + SR + " wala form kyun toota hai"))
+
+    # ------------------------------- a word that belongs to two worlds
+    # Noticed twice in real use: "plugin" is a WordPress word and a Claude Code
+    # word, so a question about a Claude Code plugin pulled in wordpress-work.
+    ok("'plugin' does not pull in WordPress when the request says claude code",
+       "wordpress-work" not in run("ye claude code plugin dekho")[1],
+       repr(run("ye claude code plugin dekho")[1][:60]))
+    ok("nor when it says hook",
+       "wordpress-work" not in run("plugin ka hook likho")[1])
+    ok("but a plain plugin request is still a WordPress request",
+       "wordpress-work" in run("plugin update karo")[1])
+    ok("and so is one that names WordPress outright",
+       "wordpress-work" in run("wordpress me plugin update karo")[1])
+    # The first version of this rule cancelled any single match from a list of
+    # thirteen words. These three went silent and nobody would have noticed,
+    # because a skill that does not fire looks exactly like a quiet one.
+    ok("a bare 'template' still reaches study-reference",
+       "study-reference" in run("template se banao")[1])
+    ok("a bare 'theme' still reaches wordpress-work",
+       "wordpress-work" in run("theme file edit karo")[1])
+    ok("a bare 'watch' still reaches fix-job",
+       "fix-job" in run("site ko watch pe daal do")[1])
+    ok("every AMBIGUOUS key is a phrase some skill actually declares",
+       all(any(w in ph for ph in R.load_index().values()) for w in R.AMBIGUOUS),
+       [w for w in sorted(R.AMBIGUOUS)
+        if not any(w in ph for ph in R.load_index().values())] or "all real")
+    ok("cancelling needs the other world named, not just a single match",
+       not R.cancelled(["plugin"], "plugin update karo")
+       and R.cancelled(["plugin"], "claude code plugin"))
+
     ok("a short trigger needs to stand as a word, not sit inside another",
        R.hits("the seasoning was good and we had fun", ["seo"]) == [] and
        R.hits("check the seo please", ["seo"]) == ["seo"])

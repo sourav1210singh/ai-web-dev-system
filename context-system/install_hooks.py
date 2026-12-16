@@ -24,13 +24,45 @@ PY = sys.executable
 _PARENT = os.path.dirname(HERE)
 _CANDIDATES = (os.path.join(_PARENT, "hooks"),
                os.path.join(_PARENT, ".ai-system", "hooks"))
+# Both AI hooks, not just the gate. The router was added later and nothing
+# here looked for it, so a tree holding the gate and not the router registered
+# the router at a path that does not exist.
+_AI_SCRIPTS = ("hook_claim_gate.py", "hook_skill_router.py")
 AI_HOOKS = next((p for p in _CANDIDATES
-                 if os.path.isfile(os.path.join(p, "hook_claim_gate.py"))),
-                _CANDIDATES[1])
+                 if all(os.path.isfile(os.path.join(p, f))
+                        for f in _AI_SCRIPTS)), None)
+
+
+def missing_hooks():
+    """Which AI hook files no candidate directory holds."""
+    if AI_HOOKS:
+        return []
+    out = []
+    for f in _AI_SCRIPTS:
+        if not any(os.path.isfile(os.path.join(c, f)) for c in _CANDIDATES):
+            out.append(f)
+    return out or list(_AI_SCRIPTS)
 
 
 def hook_entry(script, status=None, matcher=None):
     base = AI_HOOKS if script.startswith(("hook_claim", "hook_skill")) else HERE
+    # The comment above _CANDIDATES says a hook registered at a path that does
+    # not exist never runs and never says so, and then the fallback did exactly
+    # that: when neither candidate held the file it registered the second one
+    # anyway. Refuse instead. A loud failure at install time is the whole point
+    # of having looked.
+    if base is None:
+        # AI_HOOKS is None when no candidate directory holds both hooks, and
+        # os.path.join(None, ...) raises a TypeError before the message below
+        # is ever built. installtest caught that on the first run of the check.
+        raise RuntimeError(
+            "refusing to register %s: no directory holds %s. Looked in: %s"
+            % (script, " and ".join(missing_hooks()), ", ".join(_CANDIDATES)))
+    target = os.path.join(base, script)
+    if not os.path.isfile(target):
+        raise RuntimeError(
+            "refusing to register %s: no file at %s. Looked in: %s"
+            % (script, target, ", ".join(_CANDIDATES)))
     h = {"type": "command", "command": PY,
          "args": ["-X", "utf8", os.path.join(base, script)],
          "timeout": 30, "_tag": TAG}

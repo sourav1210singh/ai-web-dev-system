@@ -10,6 +10,9 @@ SYS = os.path.dirname(HERE)
 # correctly ignores it, so every "BLOCKS" case failed for the wrong reason.
 ROOT = os.path.dirname(SYS)
 TEST_FOLDER = os.path.join(ROOT, "_gatetest")
+# Written on creation and checked before deletion, so this suite can never
+# remove a folder of that name it did not make itself.
+MARKER = ".made-by-gatetest"
 PY = sys.executable
 RESULTS = []
 
@@ -67,7 +70,12 @@ WRITE = ("Write", {"file_path": os.path.join(TEST_FOLDER, "build.py"),
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    pre_existing = os.path.isdir(TEST_FOLDER) and not os.path.isfile(
+        os.path.join(TEST_FOLDER, MARKER))
     os.makedirs(TEST_FOLDER, exist_ok=True)
+    if not pre_existing:
+        io.open(os.path.join(TEST_FOLDER, MARKER), "w",
+                encoding="utf-8").write("gatetest fixture, safe to delete\n")
     # Where hook.log stood before this suite ran. The log checks below read
     # only what this run appended: reading the whole file made them fail on any
     # line an earlier run had left behind, so a single bad line poisoned every
@@ -662,7 +670,17 @@ def main():
              if not re.match(r"^\d{4}-\d{2}-\d{2} ", l) and not l.startswith("    ")), ""))
 
     shutil.rmtree(tmp, ignore_errors=True)
-    shutil.rmtree(TEST_FOLDER, ignore_errors=True)
+    # TEST_FOLDER has to sit inside the workspace, because the gate only fires
+    # for a cwd it resolves to a project here, so a temp directory would make
+    # every case vacuous. But rmtree on a workspace path is a different thing
+    # from rmtree on a temp one: if a real folder of that name ever existed,
+    # this deleted it. Only remove what this run created, proved by the marker
+    # it wrote into it.
+    if os.path.isfile(os.path.join(TEST_FOLDER, MARKER)):
+        shutil.rmtree(TEST_FOLDER, ignore_errors=True)
+    elif os.path.isdir(TEST_FOLDER):
+        print("NOTE  left %s alone: no %s in it, so this suite did not make it"
+              % (TEST_FOLDER, MARKER))
 
     bad_n = RESULTS.count(False)
     print("\n%d/%d checks passed" % (len(RESULTS) - bad_n, len(RESULTS)))

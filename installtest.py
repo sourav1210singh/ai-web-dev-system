@@ -284,6 +284,82 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # ------------------ a hook file that is not there is a refusal, not a guess
+    # install_hooks.py picked whichever candidate directory held the gate, and
+    # when NEITHER held it, registered the second candidate anyway. Its own
+    # comment two lines above said a hook registered at a path that does not
+    # exist never runs and never says so, and then it did that. It also only
+    # ever looked for the gate, so a tree holding the gate and not the router
+    # registered the router at a dead path.
+    probe = tempfile.mkdtemp(prefix="installtest-hooks-")
+    try:
+        os.makedirs(os.path.join(probe, "context-system"))
+        os.makedirs(os.path.join(probe, "hooks"))
+        shutil.copy2(os.path.join(HERE, "context-system", "install_hooks.py"),
+                     os.path.join(probe, "context-system"))
+        # Only one of the two AI hooks present, which is the case that used to
+        # register the missing one at a path nothing is at.
+        io.open(os.path.join(probe, "hooks", "hook_claim_gate.py"), "w",
+                encoding="utf-8").write("# gate\n")
+        code = ("import install_hooks as H, sys\n"
+                "print('MISSING', ','.join(H.missing_hooks()))\n"
+                "try:\n"
+                "    H.hook_entry('hook_skill_router.py')\n"
+                "    print('REGISTERED-ANYWAY')\n"
+                "except RuntimeError as e:\n"
+                "    print('REFUSED', str(e)[:60])\n")
+        pr = subprocess.run(
+            [sys.executable, "-I", "-c",
+             "import sys;sys.path.insert(0,%r);%s"
+             % (os.path.join(probe, "context-system"), code)],
+            capture_output=True, text=True, timeout=120)
+        out = (pr.stdout or "") + (pr.stderr or "")
+        ok("a hook file no candidate directory holds is reported as missing",
+           "MISSING" in out and "hook_skill_router.py" in out,
+           out.strip().split("\n")[0][:70])
+        ok("and registering it is refused rather than pointed at a dead path",
+           "REFUSED" in out and "REGISTERED-ANYWAY" not in out,
+           out.strip().split("\n")[-1][:70])
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
+
+    # --------------- the copy check compared the bytes against themselves
+    # copy_verified wrote `data` and then md5'd the file against `data`, which
+    # can only detect a truncated write, under a headline reading "every file
+    # checksum verified". It now reads the source a second time and compares
+    # the destination against that, so the two passes have to agree.
+    sys.path.insert(0, HERE)
+    import install as I  # noqa: E402
+    probe = tempfile.mkdtemp(prefix="installtest-copy-")
+    try:
+        src = os.path.join(probe, "src.txt")
+        dst = os.path.join(probe, "dst.txt")
+        io.open(src, "w", encoding="utf-8").write("hello\n")
+        bad_list = []
+        ok("an ordinary copy still verifies",
+           I.copy_verified(src, dst, "src.txt", bad_list) and not bad_list,
+           bad_list or "clean")
+
+        real = I.rewrite
+        calls = []
+
+        def flaky(data, rel):
+            calls.append(1)
+            return real(data, rel) + (b"" if len(calls) == 1 else b"drift")
+        I.rewrite = flaky
+        try:
+            bad_list = []
+            res = I.copy_verified(src, os.path.join(probe, "d2.txt"),
+                                  "src.txt", bad_list)
+            ok("two passes that disagree are caught, not called verified",
+               res is False and bad_list, "returned %r" % res)
+            ok("the source really was read more than once", len(calls) >= 2,
+               "%d rewrite call(s)" % len(calls))
+        finally:
+            I.rewrite = real
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
+
     bad = RESULTS.count(False)
     print("\n%d/%d checks passed" % (len(RESULTS) - bad, len(RESULTS)))
     return 1 if bad else 0

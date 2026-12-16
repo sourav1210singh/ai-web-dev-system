@@ -68,7 +68,19 @@ def rewrite(data, rel):
 
 
 def copy_verified(src, dstf, rel, bad):
-    """Copy, rewriting paths, and check what landed is what was intended."""
+    """Copy, rewriting paths, and check what landed matches the SOURCE.
+
+    This used to compare the file on disk against the bytes it had just held in
+    memory and written, which can only ever detect a truncated or corrupted
+    write. It could not notice a source read that came back short, or a rewrite
+    that was not deterministic, and the install printed "every file checksum
+    verified" over the top of it.
+
+    So the source is read again, from disk, and rewritten again, and the
+    destination is compared against that. The second read is the point: two
+    independent passes over the source have to agree before anything here
+    claims the copy was verified.
+    """
     d = os.path.dirname(dstf)
     if not os.path.isdir(d):
         os.makedirs(d)
@@ -76,7 +88,13 @@ def copy_verified(src, dstf, rel, bad):
         data = rewrite(a.read(), rel)
     with open(dstf, "wb") as b:
         b.write(data)
-    if md5(dstf) != md5_bytes(data):
+    try:
+        with open(src, "rb") as a:
+            want = rewrite(a.read(), rel)
+    except OSError:
+        bad.append(dstf)
+        return False
+    if want != data or md5(dstf) != md5_bytes(want):
         bad.append(dstf)
         return False
     return True

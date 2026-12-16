@@ -13,7 +13,11 @@ called, so the suite is deterministic.
 import io
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -188,6 +192,57 @@ try:
        recon.dns_ttl("x.test", "A") is None)
 finally:
     recon.requests.get = real_get
+
+# ----------------------------------- the argument, before anything is created
+# `recon.py --help` put "--help" straight into the domain variable and created
+# a folder called recon---help in whatever directory it was run from. It left
+# one in this workspace. Both of these paths return before any request, so this
+# runs the real script and makes no network call.
+RECON = os.path.join(HERE, "recon.py")
+probe = tempfile.mkdtemp(prefix="recontest-arg-")
+try:
+    def run_arg(arg):
+        pr = subprocess.run([sys.executable, "-I", RECON, arg],
+                            capture_output=True, cwd=probe, timeout=120)
+        return pr.returncode, (pr.stderr or b"").decode("utf-8", "replace")
+
+    rc, _ = run_arg("--help")
+    ok("--help prints the usage and is not an error", rc == 0, "exit %d" % rc)
+    rc, err = run_arg("not a domain")
+    ok("an argument that is not a domain is refused",
+       rc == 2 and "not a domain" in err, "exit %d %s" % (rc, err[:48]))
+    rc, _ = run_arg("--out")
+    ok("and so is a stray flag", rc == 2, "exit %d" % rc)
+    ok("none of them leaves a folder behind",
+       not os.listdir(probe), os.listdir(probe) or "nothing created")
+finally:
+    shutil.rmtree(probe, ignore_errors=True)
+
+# The host was cleaned with .lstrip("www."), which takes a SET of characters and
+# not a prefix, so it ate every leading w and dot: web.com became eb.com and
+# wisdom.io became isdom.io. Recon would then have run against a domain that is
+# not the client's and reported on it as though it were theirs.
+# Comments stripped before searching. The first version of this check read the
+# whole file and failed on the comment in recon.py that explains the bug it was
+# looking for: a detector finding its own documentation, which is the third
+# time that exact shape has appeared in this workspace.
+SRC = io.open(RECON, encoding="utf-8").read()
+CODE = "\n".join(l.split("#", 1)[0] for l in SRC.split("\n"))
+ok('the host is cleaned with a prefix check, never lstrip("www.")',
+   'lstrip("www.")' not in CODE and 'startswith("www.")' in CODE,
+   "lstrip still in the code" if 'lstrip("www.")' in CODE
+   else "prefix check present")
+ok("and that check reads code, not the comment that describes the bug",
+   'lstrip("www.")' in SRC and 'lstrip("www.")' not in CODE,
+   "the comment is still there to be found" )
+for raw, want in [("web.com", "web.com"), ("wisdom.io", "wisdom.io"),
+                  ("www.example.com", "example.com"),
+                  ("https://wisdom.io/path", "wisdom.io"),
+                  ("WWW.Example.COM", "example.com")]:
+    host = re.sub(r"^https?://", "", raw).split("/")[0].lower()
+    if host.startswith("www."):
+        host = host[4:]
+    ok("%r resolves to %r, with no letter eaten" % (raw, want), host == want, host)
 
 passed = sum(1 for r in RESULTS if r)
 print("\n%d/%d checks passed" % (passed, len(RESULTS)))

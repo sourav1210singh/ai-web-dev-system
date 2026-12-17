@@ -100,6 +100,9 @@ PLANS = [
       ("study-reference", "a reference measured into numbers, not guessed at"),
       ("web-build-standards", "scaffold.py output, house defaults already met"),
       ("copy-standards", "the words, checked for AI tells and empty sentences"),
+      ("copy-standards origin.py",
+       "qa/origin.json: nothing we wrote is already on another site, with the "
+       "client's old pages passed as --source"),
       ("seo-complete + launch-files",
        "title, JSON-LD, sitemap, favicon.ico, robots.txt, og:image"),
       ("responsive-qa", "qa/rqa.json AND its screenshots, opened and looked at"),

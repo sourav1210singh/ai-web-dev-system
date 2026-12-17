@@ -5,7 +5,7 @@ with a system that carries what every project already knows, checks its own
 work before it claims anything, and refuses to ship the things that make a site
 look AI-made.
 
-This repository is that system: 25 skills, one agent, five hooks and 30 tools,
+This repository is that system: 25 skills, one agent, five hooks and 31 tools,
 all built out of real client work and the mistakes it produced.
 
 ---
@@ -165,6 +165,7 @@ impressions. `scaffold.py` is the exception: it builds.
 | `exposure.js` | What a request with no login can read, and therefore what an AI handed the link can read. Which of the site's own tables answer a request carrying only the key it publishes in every page, whether the CMS hands over its user list, whether a directory is being listed, and whether anything is really refusing AI crawlers or only `robots.txt` says so. It asks by HEAD request, so the protocol itself guarantees no row can come back, and it never guesses a name: every table came from the site's own JavaScript |
 | `seo.js` | Reads the **raw** HTML for everything that must be server-rendered and the **rendered** DOM for what a visitor sees, because one fetch cannot answer both. Finds soft 404s first and then refuses to report link status at all if the site answers 200 for everything |
 | `copy.py` | The dash rule in every form it is stored in, filler vocabulary in two tiers, placeholders that were never replaced, and three measures reported as signals with no threshold because there is no honest cut-off |
+| `origin.py` | Whether the copy already exists somewhere else: pages that are each other's body with a word swapped, and phrases confirmed on another site by reading that site, with the client's own old pages set aside as theirs |
 | `mail.py` | Will the client's mail authenticate, or quietly land in spam. SPF, DKIM and DMARC, with the SPF DNS lookups counted recursively against the limit of ten that makes it fail entirely |
 | `analytics.js` | Do the tags actually fire, once, and without the lead's own data in them. A tag in the source is not a tag that fired, and one that fires twice is worse than one that never fired |
 | `a11y.js` | axe-core for the WCAG 2 A and AA rules, then the checks a rule cannot make: skip links, landmarks, the heading outline, and focus with no visible style |
@@ -400,12 +401,12 @@ what the skill is for.
 
 ## Status
 
-In daily use: 25 skills, one agent, 30 tools and five hooks. The hooks are
+In daily use: 25 skills, one agent, 31 tools and five hooks. The hooks are
 session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,779 checks across 35 test suites, all passing**, plus a full-file verifier
+**1,831 checks across 36 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

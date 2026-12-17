@@ -299,6 +299,29 @@ try:
            "%d of %d" % (sum(1 for v in vps if v.get("screenshot")
                              and os.path.isfile(v["screenshot"])), len(vps)))
 
+        # Whose words these are. Offline only: the external pass needs a
+        # search engine, and a suite that needs the network is a suite that
+        # gets skipped. This asks the question that can be answered with no
+        # network at all, which is whether the template ships pages that are
+        # each other's copy.
+        pr = subprocess.run(
+            [sys.executable, "-I",
+             os.path.join(SKILLS, "copy-standards", "origin.py"),
+             site, "--no-web", "--out", os.path.join(qa, "origin")],
+            capture_output=True, text=True, timeout=600)
+        ofile = os.path.join(qa, "origin", "origin.json")
+        ok("the originality check runs over the scaffold and writes its report",
+           os.path.isfile(ofile),
+           (pr.stderr or pr.stdout or "").strip()[:90])
+        if os.path.isfile(ofile):
+            od = json.loads(io.open(ofile, encoding="utf-8").read())
+            ok("it found body copy to look at, rather than nothing",
+               od.get("words", 0) > 40, "%s word(s)" % od.get("words"))
+            ok("no two scaffold pages are each other's copy",
+               not od.get("findings"),
+               [f.get("msg", "")[:70] for f in od.get("findings") or []]
+               or "clean")
+
         p = run_node("security-pass/security.js", base, os.path.join(qa, "sec"))
         s = json.loads(io.open(os.path.join(qa, "sec", "security.json"),
                                encoding="utf-8").read())

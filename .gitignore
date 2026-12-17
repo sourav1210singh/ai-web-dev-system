@@ -8,6 +8,9 @@ inventory.json
 .DS_Store
 gate-state.json
 qa/
+# A job writes its state and its measurements into the project it is pointed
+# at. Running one from inside this repo, which a test does, puts them here.
+.claude-context/
 reference-study/
 parity-report.md
 recon-*/

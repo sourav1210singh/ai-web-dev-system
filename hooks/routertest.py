@@ -181,10 +181,22 @@ def main():
     rc, ctx, err = run("client ke liye naya website banao")
     ok("a build request hands over the whole chain, not one skill",
        "one job" in ctx and "build-route" in ctx and "responsive-qa" in ctx)
+    # Derived from the plan, not pinned to a number. This check said
+    # "9. fix-job" and went red the day a tenth step was added, which is a test
+    # reporting its own staleness as a defect in the thing it watches.
+    build_steps = next(st for keys, _, st in R.PLANS
+                       if any("website bana" in k for k in keys))
     ok("the chain is numbered, so there is an order to work through",
-       "1. build-route" in ctx and "9. fix-job" in ctx)
+       "1. build-route" in ctx
+       and ("%d. %s" % (len(build_steps), build_steps[-1][0].split()[0])) in ctx,
+       "%d steps, last is %r" % (len(build_steps), build_steps[-1][0]))
+    ok("and the last step is still the gate",
+       build_steps[-1][0].startswith("fix-job"), build_steps[-1][0])
     ok("every step names the file that proves it happened",
-       ctx.count("->") >= 9, ctx.count("->"))
+       ctx.count("->") >= len(build_steps), ctx.count("->"))
+    ok("the originality step is in the build chain, with its own proof file",
+       "origin.py" in ctx and "origin.json" in ctx,
+       [w for w, _ in build_steps if "origin" in w] or "not in the plan")
     ok("and says plainly that no file means not done",
        "does not exist on disk is NOT done" in ctx)
     ok("it says to do it rather than report it",

@@ -199,6 +199,70 @@ by accident.
 When a page is a layout task with placeholder text, it stays placeholder text.
 Do not invent sections, reorder them, or "improve" the layout.
 
+## Copy that already exists somewhere else
+
+A site built by a model is written by something that read the web, and it will
+sometimes hand back a sentence the web already has. The visitor does not care
+how it happened. A page carrying someone else's paragraph can be taken down,
+outranked, or complained about, and it stops the site reading like the work of
+whoever runs the business.
+
+So every page this build writes is checked for whether its words exist
+elsewhere, and the check runs on any new site or redesign without being asked
+for.
+
+```
+python origin.py <page-or-dir-or-url> [--source OLD] [--out qa/origin] [--no-web]
+```
+
+Three things happen, and the report is explicit about which of them ran.
+
+**The site against itself.** Pages that are one body with the town or the
+service swapped. This is the commonest shape in an AI-built site and the
+easiest to miss, because each page reads fine on its own. Measured locally,
+exactly, with no network.
+
+**The client's own words, set aside.** `--source` takes the old site, or a
+supplied content pack, or anything else the client owns. Everything reachable
+through it is marked as theirs and removed before the external pass. On a
+rebuild this is the whole point: carrying the old pages' wording over is the
+job, and migration-parity insists on it. Run without `--source` on a rebuild
+and the report will say the client's own copy came from somewhere else. The
+report warns about that in its opening lines rather than burying it. A fix-job
+of type build or golive passes `old_url` through automatically, so a job opened
+with `--old-url` gets the exemption with nothing extra to remember.
+
+**The rest, against the web.** Distinctive phrases from the text this build
+actually wrote go to the local SearxNG as exact quoted phrases. A result is
+only a candidate: the candidate page is then fetched and the phrase looked for
+in its real text, and only a phrase found on the page it was said to be on is
+reported. This is not fussiness. One engine behind that search ignores the
+quotes intermittently, measured: an invented phrase returned twenty results
+once and none a minute later. A check built on the result count would be flaky,
+and a flaky check is worse than a slow one, because it gets believed when it is
+quiet and ignored when it is not.
+
+### What it is not
+
+It does not guess who wrote the text. `copy.py`, next to it in this skill, is
+the half that reads how the words land. This half answers the narrower question
+of whether these exact words already exist, which is a question with an answer.
+
+### Reading the exit code
+
+| | |
+|---|---|
+| `0` | Checked. Nothing found. |
+| `1` | Findings. Read `origin.md`. |
+| `2` | **The check did not happen.** No body copy was found, or no search engine answered. Not a clean result. |
+
+Exit 2 is deliberately not 0. A safety check in this workspace once reported
+CLEAN for a month because it was looking at an empty list, and that is the
+failure this code is shaped to avoid. If SearxNG is not running, start it with
+`C:\Claude-Code\searxng-local\start-searxng-hidden.vbs`, or put the phrases
+through a search tool by hand, or pass `--no-web` and say plainly in the report
+that only self-overlap was checked.
+
 ## Migrating or rewriting existing copy
 
 - Migrate exactly what is there. Do not invent, drop or reorder.

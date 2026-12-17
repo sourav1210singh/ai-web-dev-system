@@ -670,6 +670,73 @@ def main():
     ok("CHECK_NAMES matches the checks the snapshot really builds",
        _real == set(job.CHECK_NAMES), sorted(_real ^ set(job.CHECK_NAMES)))
 
+
+    # ------------------------------------- whose words the new pages carry
+
+    # Asked for because an AI build writes copy, and copy a model wrote can be
+
+    # copy something else already had. A client site carrying someone else's
+
+    # paragraph can be taken down or outranked, whatever the intention was.
+
+    ok("a build measures originality, not only how the words read",
+
+       "originality" in job.JOB_TYPES["build"]["checks"],
+
+       job.JOB_TYPES["build"]["checks"])
+
+    ok("and so does a launch",
+
+       "originality" in job.JOB_TYPES["golive"]["checks"],
+
+       job.JOB_TYPES["golive"]["checks"])
+
+    ok("the snapshot has somewhere to put the answer",
+
+       "originality" in job.CHECK_NAMES, list(job.CHECK_NAMES))
+
+    ok("a check that did not run is reported as not run, never as clean",
+
+       any("NOT CHECKED" in x for x in job.origin_problems(
+
+           {"findings": [], "web": {"ran": False, "skipped": False},
+
+            "sources": 1, "pages": 1, "words": 50})),
+
+       job.origin_problems({"findings": [], "web": {"ran": False,
+
+                          "skipped": False}, "sources": 1, "pages": 1,
+
+                          "words": 50}))
+
+    ok("nothing left to ask is not reported as being unable to ask",
+       not any("no search engine" in x for x in job.origin_problems(
+           {"findings": [], "sources": 1, "pages": 1, "words": 50,
+            "web": {"ran": False, "skipped": False, "nothing_to_ask": True}}))
+       and any("nothing of" in x for x in job.origin_problems(
+           {"findings": [], "sources": 1, "pages": 1, "words": 50,
+            "web": {"ran": False, "skipped": False, "nothing_to_ask": True}})),
+       job.origin_problems({"findings": [], "sources": 1, "pages": 1,
+                            "words": 50,
+                            "web": {"ran": False, "skipped": False,
+                                    "nothing_to_ask": True}}))
+    ok("a rebuild with no source is flagged as judging the client's own copy",
+
+       any("no --source" in x for x in job.origin_problems(
+
+           {"findings": [], "web": {"ran": True}, "sources": 0,
+
+            "pages": 1, "words": 50})))
+
+    ok("and a tool that did not produce a report is an error, not a pass",
+
+       job.origin_problems({"error": "origin.py produced no origin.json"})
+
+       and "originality:" in job.origin_problems(
+
+           {"error": "origin.py produced no origin.json"})[0])
+
+
     bad = RESULTS.count(False)
     print("\n%d/%d checks passed" % (len(RESULTS) - bad, len(RESULTS)))
     return 1 if bad else 0

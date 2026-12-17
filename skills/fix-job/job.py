@@ -33,6 +33,7 @@ ANALYTICS = os.path.join(SKILLS, "forms-and-leads", "analytics.js")
 SECURITY = os.path.join(SKILLS, "security-pass", "security.js")
 EXPOSURE = os.path.join(SKILLS, "security-pass", "exposure.js")
 SEO = os.path.join(SKILLS, "seo-complete", "seo.js")
+ORIGIN = os.path.join(SKILLS, "copy-standards", "origin.py")
 MAIL = os.path.join(SKILLS, "forms-and-leads", "mail.py")
 ROLLBACK = os.path.join(HERE, "rollback.py")
 PARITY = os.path.join(SKILLS, "migration-parity", "parity.py")
@@ -61,7 +62,7 @@ JOB_TYPES = {
         # rollback is a precondition of the launch rather than a measurement
         # of the site, which is why it belongs to this type alone.
         "checks": ["launch", "responsive", "parity", "security", "rollback",
-                   "seo", "mail", "exposure"],
+                   "seo", "mail", "exposure", "originality"],
         "gate": True, "strict": True,
         "what": "the launch gate: nothing ships with a blocker standing",
     },
@@ -87,7 +88,7 @@ JOB_TYPES = {
     "build": {
         "stages": ["route", "read", "apply", "verify", "close"],
         "checks": ["launch", "responsive", "perf", "a11y", "seo", "security",
-                   "exposure", "analytics"],
+                   "exposure", "analytics", "originality"],
         "gate": True, "strict": True,
         "what": "a new site or a redesign, built here, from one request",
     },
@@ -104,7 +105,8 @@ JOB_TYPES = {
 # list the check, run nothing for it, and report no problems found, which reads
 # exactly like a check that passed.
 CHECK_NAMES = ("launch", "responsive", "parity", "recon", "perf", "a11y",
-               "analytics", "security", "exposure", "rollback", "seo", "mail")
+               "analytics", "security", "exposure", "rollback", "seo", "mail",
+               "originality")
 
 ROUTES = ("lovable", "wordpress", "direct")
 
@@ -287,6 +289,63 @@ def mail_problems(data):
     # the thing a weekly run should catch before it crosses.
     out.append("spf: %s of %s lookup(s)"
                % ((data.get("lookups") or {}).get("count", "?"), 10))
+    return out
+
+
+def run_origin(url, out, old_url):
+    """Whose words these are.
+
+    old_url is the client's own old site, which is exactly the text a rebuild
+    is SUPPOSED to carry. Passing it as --source is the difference between
+    "this page reproduces someone else's copy" and "this page reproduces the
+    client's, which is the job". The field already existed for
+    migration-parity, so a rebuild gets the exemption with nothing extra asked
+    of whoever opened the job.
+    """
+    if not os.path.isfile(ORIGIN):
+        return {"error": "origin.py not found"}
+    args = [sys.executable, "-I", ORIGIN, url, "--out", out]
+    if old_url:
+        args += ["--source", old_url]
+    try:
+        p = subprocess.run(args, capture_output=True, text=True, timeout=900)
+    except Exception as e:
+        return {"error": "origin.py could not run: %s" % e}
+    f = os.path.join(out, "origin.json")
+    if not os.path.isfile(f):
+        return {"error": "origin.py produced no origin.json: %s"
+                         % ((p.stderr or p.stdout or "").strip()[:120])}
+    try:
+        d = json.loads(io.open(f, encoding="utf-8").read())
+    except Exception as e:
+        return {"error": "origin.json unreadable: %s" % e}
+    d["exit"] = p.returncode
+    return d
+
+
+def origin_problems(data):
+    """Copy that exists elsewhere, and whether the question was even asked."""
+    if not isinstance(data, dict) or data.get("error"):
+        return ["originality: %s" % (data or {}).get("error", "did not run")]
+    out = []
+    for f in data.get("findings") or []:
+        if f.get("sev") in ("BLOCKER", "MAJOR"):
+            out.append("%s: %s" % (f.get("sev"), f.get("msg", "")[:150]))
+    w = data.get("web") or {}
+    if w.get("skipped"):
+        out.append("NOT CHECKED externally: the external pass was skipped, so "
+                   "this says nothing about copy existing elsewhere")
+    elif w.get("nothing_to_ask"):
+        out.append("every phrase came from the source, so there was nothing of "
+                   "this build's own writing to look for elsewhere")
+    elif not w.get("ran"):
+        out.append("NOT CHECKED externally: no search engine answered. This is "
+                   "not a clean result")
+    if not data.get("sources"):
+        out.append("no --source given: if this is a rebuild, the client's own "
+                   "carried-over copy is being judged as this build's writing")
+    out.append("pages: %s read, %s word(s) of body copy"
+               % (data.get("pages", 0), data.get("words", 0)))
     return out
 
 
@@ -595,6 +654,9 @@ def snapshot(job, label):
                 if "rollback" in wants else None)
         f_seo = (ex.submit(run_seo, url, os.path.join(out, "seo"))
                  if "seo" in wants else None)
+        f_org = (ex.submit(run_origin, url, os.path.join(out, "origin"),
+                           job.get("old_url"))
+                 if "originality" in wants else None)
         f_mail = (ex.submit(run_mail, domain)
                   if "mail" in wants else None)
         f_par = None
@@ -613,6 +675,7 @@ def snapshot(job, label):
         exp_data = f_exp.result() if f_exp else None
         rb_data = f_rb.result() if f_rb else None
         seo_data = f_seo.result() if f_seo else None
+        org_data = f_org.result() if f_org else None
         mail_data = f_mail.result() if f_mail else None
         recon_txt = f_recon.result() if f_recon else ""
         par_txt = f_par.result() if f_par else ""
@@ -632,9 +695,11 @@ def snapshot(job, label):
         "rollback": rollback_problems(rb_data) if f_rb else [],
         "seo": seo_problems(seo_data) if f_seo else [],
         "mail": mail_problems(mail_data) if f_mail else [],
+        "originality": origin_problems(org_data) if f_org else [],
         "ran": [k for k in ("launch", "responsive", "parity", "recon",
                             "perf", "a11y", "analytics", "security",
-                            "exposure", "rollback", "seo", "mail")
+                            "exposure", "rollback", "seo", "mail",
+                            "originality")
                 if k in wants],
         "qa_dir": out,
         "raw_launch": check_txt,
@@ -690,6 +755,7 @@ def digest(snap, title):
                       ("analytics", "Analytics"),
                       ("security", "Security"),
                       ("exposure", "What is readable with no login"),
+                      ("originality", "Whose words these are"),
                       ("rollback", "Rollback plan"),
                       ("seo", "SEO"),
                       ("mail", "Mail authentication")):
@@ -830,7 +896,10 @@ def cmd_verify(a):
     worse = False
     for key, head in (("launch", "Launch files"),
                       ("responsive", "Responsive QA"),
-                      ("parity", "Content parity")):
+                      ("parity", "Content parity"),
+                      # So a verify says whether borrowed copy was fixed, or
+                      # introduced by the edit that was just made.
+                      ("originality", "Whose words these are")):
         b, af = set(before.get(key) or []), set(snap.get(key) or [])
         fixed, new = sorted(b - af), sorted(af - b)
         print("**%s**" % head)

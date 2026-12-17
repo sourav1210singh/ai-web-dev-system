@@ -268,7 +268,19 @@ section h2 { font-size: var(--text-lg); margin: 0 0 calc(var(--unit) * 2); font-
    overflows a phone at a fixed size. The word PLACEHOLDER at 3.5rem ran 3px
    past a 390px viewport, which is the same thing a real figure like
    "2,400 jobs" would do. */
-.figure { font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1; font-weight: 700;
+/* The cap is 2.25rem, not 3.5rem, and that is the whole of this fix.
+   7vw keeps growing the figure as the window grows, but the cell it sits in
+   does NOT: the container has a max-width, so at 2560px each of the four stat
+   columns is about 250px while the figure had reached 56px. PLACEHOLDER broke
+   across two lines as PLACEHO / LDER. Only looking at the screenshot found it;
+   rqa.js reported two MINORs about container width and said nothing about the
+   word.
+   container-type: inline-size with cqi units was tried first and was worse: the
+   containment it brings took the span out of the flow's height, and the figure
+   printed straight through "jobs completed" at every width. Seven blockers,
+   caught by the overlap check written earlier today. 2.25rem fits eleven bold
+   characters in a 250px cell with room to spare. */
+.figure { font-size: clamp(2rem, 7vw, 2.25rem); line-height: 1; font-weight: 700;
           letter-spacing: -0.02em;
           /* A stat sits in a quarter-width grid cell. One long unbreakable
              value, the shipped PLACEHOLDER among them, is wider than that cell

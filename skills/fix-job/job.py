@@ -95,7 +95,7 @@ JOB_TYPES = {
     "watch": {
         "stages": ["diagnose", "report"],
         "checks": ["launch", "responsive", "perf", "a11y", "analytics",
-                   "security", "seo", "mail", "exposure"],
+                   "security", "seo", "mail", "exposure", "originality"],
         "gate": False, "strict": False,
         "what": "a site that is already live: has anything broken since last time",
     },

@@ -217,6 +217,41 @@ numbers, team names or review counts. A mockup once carried an invented history
 and a competitor's ownership model. Put a clearly marked placeholder and ask,
 every time.
 
+**Whose words these are.** A model writing copy is a model that read the web,
+and it will sometimes hand back a sentence the web already has. The visitor does
+not care how it happened: the page reads as someone else's, and it can be taken
+down, outranked or complained about. So every page this system writes is checked
+before it is called done:
+
+```
+python ../copy-standards/origin.py <site-dir-or-url> --out qa/origin
+```
+
+Rebuilding an existing client site is the exception, and it is the normal case.
+The new pages are meant to carry the old pages' words. Pass the old site and
+everything reachable through it is set aside before anything is judged:
+
+```
+python ../copy-standards/origin.py <new-site> --source <old-site-or-url> --out qa/origin
+```
+
+`fix-job` passes the job's `old_url` for you, so a job opened with `--old-url`
+gets that exemption with nothing extra to remember. Run a rebuild without it and
+the report says so in its opening lines, because otherwise the client's own copy
+is read back to them as taken from someone else. The rule and the exit codes are
+in copy-standards. Exit 2 means the check did not happen, which is not the same
+as nothing being wrong.
+
+**Say this to the builder, in the copy instructions.** It does not replace the
+check, because a prompt is a claim until something measures it, but it is what
+stops most of it happening in the first place:
+
+> Write the body copy for this site yourself, from the brief and the facts I
+> have given you. Do not reuse sentences from other companies' websites, from
+> the reference sites, or from anything you have read. Where a fact is missing,
+> write a clearly marked placeholder and tell me. If you have carried any
+> wording over from material I supplied, say which page it came from.
+
 ### The structural tells, which are harder to spot than the words
 
 These come from reading how real brand design systems are written down. They

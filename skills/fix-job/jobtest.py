@@ -709,6 +709,21 @@ def main():
 
                           "words": 50}))
 
+    # Every job type that looks at a site carrying copy this system wrote has
+    # to run the check. build and golive were wired first; watch was added
+    # because a blog post published next month is exactly the case the check
+    # exists for, and nothing else would ever look at it.
+    want = ("build", "golive", "watch")
+    runs = tuple(t for t, spec in job.JOB_TYPES.items()
+                 if "originality" in spec.get("checks", []))
+    ok("the job types that judge written copy all run the originality check",
+       sorted(runs) == sorted(want), "runs in %s, wanted %s" % (runs, want))
+    ok("and the ones that do not are the ones with nothing written yet",
+       all("originality" not in job.JOB_TYPES[t].get("checks", [])
+           for t in ("fix", "intake", "drop")),
+       [t for t in ("fix", "intake", "drop")
+        if "originality" in job.JOB_TYPES[t].get("checks", [])])
+
     ok("nothing left to ask is not reported as being unable to ask",
        not any("no search engine" in x for x in job.origin_problems(
            {"findings": [], "sources": 1, "pages": 1, "words": 50,

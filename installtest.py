@@ -25,8 +25,27 @@ def run(cmd, env=None, timeout=300):
                           env=e)
 
 
+
+def check_originality_reaches_the_builder():
+    """The check catches copied wording after the fact. This is the half that
+    stops it being written: the line the builder is given. It lived nowhere
+    until a real build chain was read end to end and the prompt was found to
+    say nothing about it."""
+    import io as _io
+    p = os.path.join(HERE, "skills", "web-build-standards", "SKILL.md")
+    t = _io.open(p, encoding="utf-8").read()
+    ok("the build skill tells the builder to write the copy itself",
+       "Do not reuse sentences from other companies' websites" in t,
+       "not in web-build-standards/SKILL.md")
+    ok("and names the check that measures whether it did",
+       "copy-standards/origin.py" in t, "origin.py not named")
+    ok("and the rebuild exemption is there, so a migration is not flagged",
+       "--source" in t and "old_url" in t, "--source or old_url missing")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    check_originality_reaches_the_builder()
     tmp = tempfile.mkdtemp(prefix="installtest_")
     try:
         # a workspace that is deliberately not the one this was written in

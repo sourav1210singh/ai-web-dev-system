@@ -598,6 +598,7 @@ def main():
         "install_hooks.py": "installs the hooks",
         "backfill.py": "rewrites history",
         "ctx.py": "mixed: rebuild, mode, rename and on/off all write",
+        "chrome.js": "the browser engine: a library the tools drive, never run alone",
         "ctxlib.py": "a library, never invoked on its own",
         "grouping.py": "a library, never invoked on its own",
         "hook_claim_gate.py": "a hook, run by the harness",

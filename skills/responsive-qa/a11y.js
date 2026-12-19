@@ -24,23 +24,11 @@ const fs = require("fs");
 const https = require("https");
 const path = require("path");
 const { execSync } = require("child_process");
+const { launch } = require("../_browser/chrome.js");
 
 const HERE = __dirname;
 const VENDOR = path.join(HERE, "vendor");
 const AXE_CDN = "https://cdn.jsdelivr.net/npm/axe-core/axe.min.js";
-
-function loadPlaywright() {
-  try { return require("playwright"); } catch { /* keep looking */ }
-  const roots = [process.env.NODE_PATH];
-  try { roots.push(execSync("npm root -g", { encoding: "utf8" }).trim()); } catch { /* ignore */ }
-  roots.push(path.join(process.env.APPDATA || "", "npm", "node_modules"));
-  for (const r of roots) {
-    if (r && fs.existsSync(path.join(r, "playwright"))) return require(path.join(r, "playwright"));
-  }
-  console.error("playwright not found; it is installed globally here and a bare\n" +
-                "require() does not resolve a global module.");
-  process.exit(2);
-}
 
 function download(url, dest) {
   return new Promise((resolve, reject) => {
@@ -246,8 +234,7 @@ async function main() {
 
   const axe = await findAxe(at("axe", ""));
   const axeSrc = fs.readFileSync(axe.path, "utf8");
-  const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const browser = await launch();
   const rows = [];
 
   for (const width of widths) {

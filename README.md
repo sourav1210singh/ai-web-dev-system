@@ -170,7 +170,7 @@ impressions. `scaffold.py` is the exception: it builds.
 | `analytics.js` | Do the tags actually fire, once, and without the lead's own data in them. A tag in the source is not a tag that fired, and one that fires twice is worse than one that never fired |
 | `a11y.js` | axe-core for the WCAG 2 A and AA rules, then the checks a rule cannot make: skip links, landmarks, the heading outline, and focus with no visible style |
 | `perf.js` | What the page costs to load, on a cold cache and a throttled connection: LCP and the element that is the LCP, layout shift and what moved, page weight split into yours and third parties |
-| `crossbrowser.js` | The same pages in Chromium, Firefox and WebKit, because `rqa.js` runs Chromium only and a page it calls clean has been seen by one engine |
+| `chrome.js` | The browser engine every tool here drives: the Chrome or Edge already installed on the machine, over the DevTools protocol. No package to install and no browser to download, which is what makes the plugin runnable on a machine that has only node |
 | `designmd.js` | Turns a measured page into a `DESIGN.md`, the format for handing a design system to a coding agent |
 | `materials.py` | Inventories everything handed over at the start of a project and reads it, pulling the text out of every document so none of it can be skipped |
 | `review.py` | Hands the changed files to five readers who were told nothing about the work, one question each, and refuses any argument that describes what the code was meant to do |
@@ -406,7 +406,7 @@ session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,844 checks across 36 test suites, all passing**, plus a full-file verifier
+**1,866 checks across 37 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

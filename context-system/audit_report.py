@@ -8,7 +8,7 @@ import ctxlib as c
 ROOT = os.path.abspath(c.ROOT)
 SKIP = {".context-system"}
 SKIP_PARTS = {".claude-context", ".claude", "node_modules", ".git",
-              "__pycache__", ".next", "dist", ".playwright-mcp"}
+              "__pycache__", ".next", "dist"}
 
 
 def top_folder(path):

@@ -153,10 +153,11 @@ def plan_for(low):
 
 STANDING = [
     (["login", "logged in", "log in", "profile", "gsc", "gtm", "webflow",
-      "wp-admin", "wordpress", "lovable", "open karo", "\u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932",
-      "\u0932\u0949\u0917\u093f\u0928"],
-     "Logins: the Sourav CHROME profile holds them. Sourav Playwright is a "
-     "different browser. Never sign in yourself, never create an account."),
+      "wp-admin", "wordpress", "lovable", "open karo", "extension", "browser",
+      "\u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932", "\u0932\u0949\u0917\u093f\u0928"],
+     "Anything behind a login goes through the browser he names, by that exact "
+     "name, with his own extension and profile. Two profiles with similar names "
+     "are different browsers. Never sign in yourself, never create an account."),
     (["publish", "published", "deploy", "live kar", "live ho", "go live",
       "\u092a\u092c\u094d\u0932\u093f\u0936", "\u0932\u093e\u0907\u0935"],
      "After publishing: open the live URL and look at the thing that changed, "

@@ -16,20 +16,7 @@
  */
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
-
-function loadPlaywright() {
-  try { return require("playwright"); } catch { /* keep looking */ }
-  const roots = [process.env.NODE_PATH];
-  try { roots.push(execSync("npm root -g", { encoding: "utf8" }).trim()); } catch { /* ignore */ }
-  roots.push(path.join(process.env.APPDATA || "", "npm", "node_modules"));
-  for (const r of roots) {
-    if (r && fs.existsSync(path.join(r, "playwright"))) return require(path.join(r, "playwright"));
-  }
-  console.error("playwright not found; it is installed globally here and a bare\n" +
-                "require() does not resolve a global module.");
-  process.exit(2);
-}
+const { launch } = require("../_browser/chrome.js");
 
 // Google's own numbers, from web.dev/articles/vitals. They apply to field data
 // at the 75th percentile; they are used here as the line above which a lab run
@@ -258,8 +245,7 @@ function findings(data, budgetKb) {
 }
 
 async function measure(url, opts) {
-  const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const browser = await launch();
   const width = opts.width;
   const ctx = await browser.newContext({
     viewport: { width, height: width < 768 ? 844 : 900 },

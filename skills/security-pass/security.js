@@ -28,20 +28,7 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
-
-function loadPlaywright() {
-  try { return require("playwright"); } catch { /* keep looking */ }
-  const roots = [process.env.NODE_PATH];
-  try { roots.push(execSync("npm root -g", { encoding: "utf8" }).trim()); } catch { /* ignore */ }
-  roots.push(path.join(process.env.APPDATA || "", "npm", "node_modules"));
-  for (const r of roots) {
-    if (r && fs.existsSync(path.join(r, "playwright"))) return require(path.join(r, "playwright"));
-  }
-  console.error("playwright not found; it is installed globally here and a bare\n" +
-                "require() does not resolve a global module.");
-  process.exit(2);
-}
+const { launch } = require("../_browser/chrome.js");
 
 // OWASP's HTTP Strict Transport Security cheat sheet, read from the live page:
 // the recommended header is `max-age=63072000; includeSubDomains; preload`.
@@ -348,7 +335,7 @@ function judgeHeaders(headers, isHttps) {
   return out;
 }
 
-/** Cookie flags. Playwright gives these decoded, so read the fields. */
+/** Cookie flags, as the browser reports them decoded: read the fields. */
 function judgeCookies(cookies, isHttps) {
   const out = [];
   // Grouped, not one line each. A consent banner plus a tag manager sets five
@@ -556,7 +543,6 @@ function report(data) {
 }
 
 async function run(url, opts) {
-  const { chromium } = loadPlaywright();
   const findings = [];
   const target = new URL(url);
   const isHttps = target.protocol === "https:";
@@ -570,7 +556,7 @@ async function run(url, opts) {
                     fix: "Serve https and redirect http to it." });
   }
 
-  let browser = await chromium.launch();
+  let browser = await launch();
   let context = await browser.newContext();
   let page = await context.newPage();
 

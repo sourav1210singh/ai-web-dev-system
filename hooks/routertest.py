@@ -141,7 +141,8 @@ def main():
        not re.search(r"[A-Za-z]", login_only), repr(login_only))
     rc, ctx, err = run(login_only)
     ok("a Devanagari login word brings the browser-profile rule",
-       "Sourav CHROME" in ctx, repr(ctx[:50]))
+       "browser he names" in ctx and "Never sign in yourself" in ctx,
+       repr(ctx[:80]))
 
     # There used to be a "broken copy" here: the hook with the byte-decoding
     # removed, asserted to FAIL on Devanagari, to prove this file tested

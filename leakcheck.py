@@ -62,7 +62,7 @@ PLATFORMS = {
     "claude", "anthropic", "github", "google", "microsoft", "cloudflare",
     "lovable", "supabase", "vercel", "netlify", "npmjs", "schema", "example",
     "wordpress", "webflow", "squarespace", "shopify", "framer", "elementor",
-    "figma", "typekit", "gravatar", "linkedin", "playwright", "tailwind",
+    "figma", "typekit", "gravatar", "linkedin", "tailwind",
     "hubspot", "mailchimp", "notion", "airtable", "screamingfrog", "semrush",
     # Scheduling and support vendors a client's recon report names, the same
     # way it names an analytics vendor below. Eight findings, all of them this
@@ -110,7 +110,14 @@ SECRETS = [
     # of them can belong to a client, the same reason .test and .example are
     # exempt from the email pattern below, and a fixture that needs an address
     # should be using one of these rather than inventing a real one.
+    # A browser version in a user agent is four numbers with dots between
+    # them and is not an address: "Chrome/159.0.0.0" was reported as a public
+    # IPv4 the day a user agent string was first written into this repo. The
+    # lookbehind names the tokens a version follows, so a real address written
+    # straight after a slash is still caught.
     ("public IPv4", re.compile(
+        r"(?i)(?<!chrome/)(?<!firefox/)(?<!safari/)(?<!edg/)(?<!edge/)"
+        r"(?<!version/)(?<!webkit/)(?<!gecko/)(?<!applewebkit/)(?<!crios/)"
         r"\b(?!10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\."
         r"|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|169\.254\.)"
         r"(\d{1,3}\.){3}\d{1,3}\b")),

@@ -253,6 +253,24 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # A browser version is four dotted numbers and is not an address. This
+    # fired the day a user agent string was first written into the repo, and
+    # a check that cries wolf on its own source is a check people turn off.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import leakcheck as _lc
+    ipv4 = [pat for name, pat in _lc.SECRETS if name == "public IPv4"][0]
+    for text, want in [
+            ("Chrome/159.0.0.0 Safari/537.36", False),
+            ("AppleWebKit/537.36 (KHTML, like Gecko)", False),
+            ("Edg/159.0.4402.55", False),
+            ("reserved for documentation: 203.0.113.9", False),
+            ("on the LAN at 192.168.1.1", False),
+            ("the resolver is 8.8.8.8", True),
+            ("the box is 45.79.12.201", True),
+            ("http://45.33.2.79/api", True)]:
+        ok("IPv4 rule: %s is %s" % (text[:34], "an address" if want else "not an address"),
+           bool(ipv4.search(text)) is want, text)
+
     bad = RESULTS.count(False)
     print("\n%d/%d checks passed" % (len(RESULTS) - bad, len(RESULTS)))
     return 1 if bad else 0

@@ -18,20 +18,7 @@
  */
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
-
-function loadPlaywright() {
-  try { return require("playwright"); } catch { /* keep looking */ }
-  const roots = [process.env.NODE_PATH];
-  try { roots.push(execSync("npm root -g", { encoding: "utf8" }).trim()); } catch { /* ignore */ }
-  roots.push(path.join(process.env.APPDATA || "", "npm", "node_modules"));
-  for (const r of roots) {
-    if (r && fs.existsSync(path.join(r, "playwright"))) return require(path.join(r, "playwright"));
-  }
-  console.error("playwright not found; it is installed globally here and a bare\n" +
-                "require() does not resolve a global module.");
-  process.exit(2);
-}
+const { launch } = require("../_browser/chrome.js");
 
 // What a request to each of these means. Loading the library is not the same
 // as sending a hit, so the two are kept apart.
@@ -354,8 +341,7 @@ function findings(d) {
 }
 
 async function measure(url, opts) {
-  const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const browser = await launch();
   const width = opts.width;
   const ctx = await browser.newContext({
     viewport: { width, height: width < 768 ? 844 : 900 },

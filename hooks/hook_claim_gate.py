@@ -88,7 +88,7 @@ EVIDENCE_BASH = re.compile(
     # gatetest.py pins this list against the tools on disk, so a tool added
     # later fails the suite until it is classified.
     r"rqa\.js|seo\.js|a11y\.js|perf\.js|security\.js|analytics\.js|look\.js|"
-    r"crossbrowser\.js|study\.js|designmd\.js|exposure\.js|"
+    r"study\.js|designmd\.js|exposure\.js|"
     r"check\.py|preflight\.py|recon\.py|mail\.py|parity\.py|copy\.py|"
     r"origin\.py|"
     r"job\.py|watchrun\.py|rollback\.py|materials\.py|render\.py|"
@@ -100,7 +100,7 @@ EVIDENCE_BASH = re.compile(
     # own suites and saying so was read as no evidence at all.
     r"(python|node)\s+\S*test\S*\.(py|js)|"
     r"npm (run )?(build|test|lint)|npx .*(build|test)|"
-    r"pytest|jest|vitest|playwright|git diff|git status|git log|"
+    r"pytest|jest|vitest|git diff|git status|git log|"
     r"md5sum|sha256sum|certutil|diff |cmp |"
     r"psql|sqlite3|supabase|wp (db|option|post) |"
     r"Invoke-WebRequest|Test-Path|Get-Content|Get-ChildItem"
@@ -259,7 +259,7 @@ VISUAL_SECTION = re.compile(
     r"padding|margin|colou?r|background|height|width|gap|visible|hidden))")
 VISUAL_EVIDENCE_ACTIONS = {"screenshot", "zoom"}
 VISUAL_EVIDENCE_TOOL = re.compile(r"(?i)screenshot|gif_creator")
-VISUAL_EVIDENCE_BASH = re.compile(r"(?i)\brqa\.js\b|--?screenshot|playwright.*shot|"
+VISUAL_EVIDENCE_BASH = re.compile(r"(?i)\brqa\.js\b|--?screenshot|\brender\.py\b|"
                                   r"\bstudy\.js\b")
 # opening an image file IS looking at it. Taking the screenshot and never
 # reading it is the failure this tier exists for; reading one taken a moment

@@ -103,11 +103,6 @@ function run(script, args, cwd) {
        defaults.split(",").map(Number).filter(Boolean)
          .every((w) => new RegExp(`${w}\\s*:\\s*\\d+`).test(rqaSrc)), defaults.trim());
 
-    const cbSrc = fs.readFileSync(path.join(HERE, "crossbrowser.js"), "utf8");
-    const cbw = (cbSrc.match(/DEFAULT_WIDTHS = \[([^\]]*)\]/) || [])[1] || "";
-    ok("the cross-browser pass reaches past 2000px too",
-       cbw.split(",").some((w) => Number(w) >= 2000), cbw.trim());
-
     // --- rqa against a fault that only some widths can see ----------------
     // --- text printed on top of other text --------------------------------
     // This check exists because rqa.js passed a real page, with exit 0 and two
@@ -189,48 +184,6 @@ function run(script, args, cwd) {
              .findings.map((f) => f.kind).join(",") || "nothing found"
          : "no findings file");
 
-    // --- the three-engine pass -------------------------------------------
-    const cbOut = path.join(tmp, "cb");
-    const c = await run("crossbrowser.js", [base, "--routes", "/", "--widths", "390,1440",
-                                      "--out", cbOut]);
-    const rep = path.join(cbOut, "report.json");
-    ok("the cross-browser pass produced a report", fs.existsSync(rep),
-       (c.out || "").slice(-200));
-    if (fs.existsSync(rep)) {
-      const data = JSON.parse(fs.readFileSync(rep, "utf8"));
-      const engines = [...new Set(data.rows.filter((x) => !x.error)
-                                           .map((x) => x.engine))];
-      ok("it opened the page in all three engines", engines.length === 3,
-         engines.join(","));
-      ok("it opened every width in every engine",
-         data.rows.filter((x) => !x.error).length === 6,
-         String(data.rows.filter((x) => !x.error).length) + " of 6");
-      ok("a clean page reports no difference between engines",
-         data.differences.length === 0,
-         data.differences.map((d) => d.what).join(" | "));
-      ok("it exits 0 when the engines agree", c.code === 0, String(c.code));
-      ok("every row carries the width it was measured at",
-         data.rows.filter((x) => !x.error).every((x) => x.width > 0));
-    }
-
-    // --- a real difference must be reported ------------------------------
-    const diffSrc = fs.readFileSync(path.join(HERE, "crossbrowser.js"), "utf8");
-    const fn = diffSrc.slice(diffSrc.indexOf("function differences"),
-                             diffSrc.indexOf("(async () =>"));
-    const differences = new Function(fn + "; return differences;")();
-    const same = { route: "/", width: 390, h1: { size: 40, weight: "700", family: "Arial" },
-                   logo: { src: "a.png" }, status: 200, overflows: false,
-                   brokenImages: 0, bodyBg: "rgb(255, 255, 255)" };
-    ok("identical measurements are not reported as a difference",
-       differences([{ ...same, engine: "chromium" },
-                    { ...same, engine: "firefox" }]).length === 0);
-    const d = differences([{ ...same, engine: "chromium" },
-                           { ...same, engine: "webkit", h1: { ...same.h1, size: 28 } }]);
-    ok("a real h1 difference is reported with both values",
-       d.length === 1 && /40/.test(d[0].by) && /28/.test(d[0].by),
-       d.map((x) => x.by).join(" | "));
-    ok("one engine alone is never compared against itself",
-       differences([{ ...same, engine: "chromium" }]).length === 0);
   } finally {
     server.close();
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -1,0 +1,263 @@
+#!/usr/bin/env node
+/**
+ * Tests for the browser engine.
+ *
+ * Half of these drive a real Chrome against a page this file serves itself, on
+ * a port of its own. That is deliberate: the engine replaced Playwright for
+ * every QA tool in this system, so a suite that only checked its pure helpers
+ * would pass with the browser half completely broken, which is the failure
+ * this workspace has already paid for more than once.
+ *
+ *   node chrometest.js
+ */
+const http = require("http");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const C = require("./chrome.js");
+
+const RESULTS = [];
+function ok(what, cond, detail) {
+  RESULTS.push(!!cond);
+  console.log(`${cond ? "  ok  " : "  FAIL"} ${what}${!cond && detail ? "  -> " + detail : ""}`);
+}
+
+/** PNG size straight out of the IHDR chunk: bytes 16-23, big endian. */
+function pngSize(buf) {
+  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47) return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+const PAGE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>engine fixture</title>
+<link rel="stylesheet" href="/s.css">
+</head><body>
+<style>#hov{width:200px;height:60px;background:rgb(10,20,30)}
+#hov:hover{background:rgb(200,100,50)}</style>
+<h1>Fixture</h1>
+<div id="hov">hover me</div>
+<button id="go">Accept all cookies</button>
+<div style="height:3000px">tall</div>
+<script>
+  document.cookie = "fixture=1; path=/; samesite=lax";
+  window.__clicked = false;
+  document.getElementById("go").addEventListener("click", () => { window.__clicked = true; });
+  console.error("fixture console error");
+  setTimeout(() => { throw new Error("fixture page error"); }, 10);
+</script>
+</body></html>`;
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/s.css") {
+      res.writeHead(200, { "content-type": "text/css" });
+      return res.end("body{margin:0;font-family:system-ui}");
+    }
+    if (req.url === "/missing") {
+      res.writeHead(404, { "content-type": "text/html" });
+      return res.end("<h1>no</h1>");
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8",
+                         "set-cookie": "server=yes; HttpOnly; Path=/; SameSite=Strict" });
+    res.end(PAGE);
+  });
+  return new Promise((r) => server.listen(0, "127.0.0.1", () => r(server)));
+}
+
+(async () => {
+  // ---------------------------------------------------------------- helpers
+  ok("CDP resource types are translated into the words the tools ask with",
+     C.resourceType("Stylesheet") === "stylesheet" && C.resourceType("XHR") === "xhr" &&
+     C.resourceType("Script") === "script" && C.resourceType("Document") === "document",
+     [C.resourceType("Stylesheet"), C.resourceType("XHR")].join(","));
+  ok("an unknown resource type still comes back as a usable word",
+     C.resourceType(undefined) === "other", C.resourceType(undefined));
+  ok("header names are lowercased, because every tool reads them that way",
+     C.lowerKeys({ "Content-Type": "text/html", "X-Frame-Options": "DENY" })["content-type"]
+       === "text/html", "");
+  ok("the missing-browser message names what to install and never Playwright",
+     /Chrome or Edge/.test(C.NO_BROWSER) && !/playwright/i.test(C.NO_BROWSER),
+     C.NO_BROWSER.split("\n")[0]);
+  ok("an explicit AI_SYSTEM_BROWSER is checked before anything else", (() => {
+       const before = process.env.AI_SYSTEM_BROWSER;
+       process.env.AI_SYSTEM_BROWSER = "C:/nope/chrome.exe";
+       const first = C.candidates()[0];
+       if (before === undefined) delete process.env.AI_SYSTEM_BROWSER;
+       else process.env.AI_SYSTEM_BROWSER = before;
+       return first === "C:/nope/chrome.exe";
+     })());
+
+  const exe = C.findBrowser();
+  ok("a real browser is found on this machine", !!exe && fs.existsSync(exe), String(exe));
+  if (!exe) {
+    console.log("\nNo browser: the live half cannot run, and is not reported as passing.");
+    const bad = RESULTS.filter((r) => !r).length;
+    console.log(`\n${RESULTS.length - bad}/${RESULTS.length} checks passed`);
+    process.exit(1);
+  }
+
+  // ------------------------------------------------------------------- live
+  const server = await serve();
+  const base = "http://127.0.0.1:" + server.address().port;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "chrometest-"));
+  let browser = null;
+  try {
+    browser = await C.launch();
+    ok("the browser reports its own version over the protocol",
+       /Chrome|Edg/i.test(browser.version), browser.version);
+
+    const ctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+      userAgent: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36",
+    });
+    const page = await ctx.newPage();
+
+    const consoleErrors = [];
+    const pageErrors = [];
+    const requests = [];
+    const responses = [];
+    page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+    page.on("pageerror", (e) => pageErrors.push(String(e)));
+    page.on("request", (r) => requests.push({ url: r.url(), type: r.resourceType() }));
+    page.on("response", (r) => responses.push({ url: r.url(), status: r.status(),
+                                                headers: r.headers() }));
+    await page.addInitScript(() => { window.__initRan = true; });
+
+    const resp = await page.goto(base + "/", { waitUntil: "networkidle", timeout: 30000 });
+    ok("goto returns the real HTTP status of the document",
+       resp && resp.status() === 200, resp ? String(resp.status()) : "no response");
+    ok("and its response headers, lowercased",
+       resp && /text\/html/.test(resp.headers()["content-type"] || ""),
+       resp ? JSON.stringify(resp.headers()["content-type"]) : "");
+    ok("and its body, so a tool can read the markup it was served",
+       /<h1>Fixture<\/h1>/.test(await resp.text()), "");
+
+    const seen = await page.evaluate(() => ({
+      vw: document.documentElement.clientWidth,
+      ua: navigator.userAgent,
+      touch: navigator.maxTouchPoints,
+      dpr: window.devicePixelRatio,
+      init: window.__initRan === true,
+      title: document.title,
+    }));
+    ok("the viewport is the width the context asked for, not the window's",
+       seen.vw === 390, String(seen.vw));
+    ok("the user agent override reaches the page",
+       /Android/.test(seen.ua), seen.ua.slice(0, 50));
+    ok("touch emulation reaches the page, so tap targets are judged on a phone",
+       seen.touch >= 1, String(seen.touch));
+    ok("the device pixel ratio is the one a phone reports",
+       seen.dpr === 2, String(seen.dpr));
+    ok("an init script runs before the page's own scripts", seen.init === true);
+
+    ok("console errors the page prints are captured",
+       consoleErrors.some((t) => /fixture console error/.test(t)),
+       consoleErrors.join(" | ").slice(0, 80));
+    ok("an uncaught page error is captured separately from console output",
+       pageErrors.some((t) => /fixture page error/.test(t)),
+       pageErrors.join(" | ").slice(0, 80));
+    ok("the stylesheet is seen as a request, with its type",
+       requests.some((r) => /s\.css$/.test(r.url) && r.type === "stylesheet"),
+       JSON.stringify(requests.slice(0, 4)));
+    ok("responses carry the headers a security pass reads",
+       responses.some((r) => (r.headers["set-cookie"] || "").includes("HttpOnly")),
+       JSON.stringify(responses.map((r) => Object.keys(r.headers).length)));
+
+    const cookies = await ctx.cookies();
+    const httpOnly = cookies.find((c) => c.name === "server");
+    ok("cookies come back with the flags a security pass judges",
+       !!httpOnly && httpOnly.httpOnly === true && httpOnly.sameSite === "Strict",
+       JSON.stringify(cookies.map((c) => c.name + ":" + c.sameSite)));
+
+    const shotPath = path.join(tmp, "viewport.png");
+    await page.screenshot({ path: shotPath });
+    const vp = pngSize(fs.readFileSync(shotPath));
+    ok("a screenshot is written to disk as a real PNG of the viewport",
+       vp && vp.width === 780 && vp.height === 1688, JSON.stringify(vp));
+
+    const fullBuf = await page.screenshot({ path: path.join(tmp, "full.png"), fullPage: true });
+    const full = pngSize(fullBuf);
+    ok("a full-page screenshot is taller than the viewport one",
+       full && full.height > vp.height, JSON.stringify(full));
+
+    await page.locator("button:has-text('Accept')").first().click();
+    ok("a locator with :has-text finds the consent button and really clicks it",
+       (await page.evaluate(() => window.__clicked)) === true);
+
+    await page.goto(base + "/", { waitUntil: "load" });
+    const hoverBox = await page.evaluate(() => {
+      const r = document.getElementById("hov").getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.mouse.move(hoverBox.x, hoverBox.y);
+    await page.waitForTimeout(150);
+    ok("the mouse really moves, so a :hover style can be measured",
+       (await page.evaluate(() =>
+          getComputedStyle(document.getElementById("hov")).backgroundColor))
+         === "rgb(200, 100, 50)",
+       await page.evaluate(() =>
+          getComputedStyle(document.getElementById("hov")).backgroundColor));
+
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(250);
+    ok("the wheel scrolls the page, which is how lazy content is triggered",
+       (await page.evaluate(() => window.scrollY)) > 100,
+       String(await page.evaluate(() => window.scrollY)));
+
+    const rctx = await browser.newContext({ reducedMotion: "reduce" });
+    const rpage = await rctx.newPage();
+    await rpage.goto(base + "/", { waitUntil: "load" });
+    ok("prefers-reduced-motion can be emulated, which the motion pass depends on",
+       (await rpage.evaluate(() =>
+          matchMedia("(prefers-reduced-motion: reduce)").matches)) === true);
+    await rctx.close();
+
+    const cdp = await ctx.newCDPSession(page);
+    let cdpOk = true;
+    try { await cdp.send("Network.setCacheDisabled", { cacheDisabled: true }); }
+    catch (e) { cdpOk = e.message; }
+    ok("a raw CDP session is available, which is how the perf pass throttles",
+       cdpOk === true, String(cdpOk));
+
+    const r404 = await page.goto(base + "/missing", { waitUntil: "load" });
+    ok("a 404 is reported as 404 rather than as a failure to load",
+       r404 && r404.status() === 404, r404 ? String(r404.status()) : "none");
+
+    let threw = "";
+    try { await page.evaluate(() => { throw new Error("from the page"); }); }
+    catch (e) { threw = e.message; }
+    ok("an exception inside the page surfaces as a rejected evaluate",
+       /from the page/.test(threw), threw.slice(0, 60));
+
+    let gotoErr = "";
+    try { await page.goto("http://127.0.0.1:1/", { waitUntil: "load", timeout: 8000 }); }
+    catch (e) { gotoErr = e.message; }
+    ok("a page that cannot be reached rejects, so a tool never reports it clean",
+       /ERR_|Timeout/i.test(gotoErr), gotoErr.slice(0, 70));
+
+    await ctx.close();
+  } catch (e) {
+    ok("the live half ran without an unexpected error", false, String(e && e.message).slice(0, 200));
+  } finally {
+    if (browser) {
+      const profile = browser._profile;
+      const child = browser._child;
+      await browser.close();
+      ok("close() ends the browser process it started",
+         child.killed || child.exitCode !== null,
+         "killed=" + child.killed + " exit=" + child.exitCode);
+      ok("close() takes its temporary profile directory with it",
+         !fs.existsSync(profile), profile);
+    }
+    server.close();
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* windows lock */ }
+  }
+
+  const bad = RESULTS.filter((r) => !r).length;
+  console.log(`\n${RESULTS.length - bad}/${RESULTS.length} checks passed`);
+  process.exit(bad ? 1 : 0);
+})();

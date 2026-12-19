@@ -7,29 +7,27 @@ description: Check a page at real device widths, from a phone through to a 2560p
 
 ## Two things this script does not do
 
-**It runs Chromium only.** Calling a page "checked" after it leaves two
-engines untested. Firefox and WebKit are installed alongside Chromium with
-Playwright, so run the three-engine pass beside it when a layout matters:
+**It opens one engine, and that engine is Chrome.** Every tool here now
+drives the Chrome or Edge already installed on the machine, over the DevTools
+protocol. That protocol is Chromium's; Firefox and WebKit do not speak it, so
+the three-engine pass that used to run beside this one is gone with the
+browser driver that made it possible. Do not report a page as cross-browser
+checked on the strength of this script.
 
-```bash
-node "C:\Claude-Code\.ai-system\skills\responsive-qa\crossbrowser.js" <url> \
-  --routes /,/about,/contact --out <project>\.claude-context\qa\crossbrowser
-```
+What to do instead, when a layout genuinely matters:
 
-It opens every route in all three engines at every width, and reports **only
-the differences that survive measurement:** status, overflow, h1 size, weight
-and font, which image the browser chose off the srcset, broken images,
-background. It exits 1 when the engines disagree or a page fails to load.
-
-Measure before reporting a difference between engines. A reduced-scale JPEG
-made one engine look like it was missing a bold run; measuring gave the same
-weight, the same font and the same width in all three. The script compares
-numbers for that reason and never the pictures.
-
-This exists in the house system because a client project needed it, wrote its
-own, and that copy quietly drifted: it swept two widths while this one swept
-six, so nothing above 1440 was opened in any engine for weeks. **A tool worth
-keeping belongs here, with the client's routes passed in as arguments.**
+- Open the page yourself in the browser the person names, on their own
+  machine, and look at it. A real Safari on a real iPhone answers the iPhone
+  question; nothing installed on this machine does.
+- Know what actually differs between engines, so the look is not aimless.
+  Measured here before the pass was retired: `backdrop-filter` and nested
+  `position: sticky` are where Safari parts company with Chrome; Firefox
+  renders `font-weight` on variable fonts a step lighter; `gap` on flex
+  containers is the one that silently collapses in older Safari.
+- Measure, do not compare pictures. A reduced-scale JPEG once made one engine
+  look like it had lost a bold run; the computed weight, font and width were
+  identical in all three. Read the numbers off the page with the snippet
+  below, in each browser, and compare those.
 
 **It does not judge contrast, and sampling pixels will lie to you.** On small
 anti-aliased text almost every ink pixel is a partially covered edge pixel, so
@@ -228,8 +226,9 @@ diagnosis rather than a vague complaint. The shape that works:
 
 ## Limits: say these rather than overstating
 
-- It renders in Chromium. Safari and Firefox can differ; if the user reports a
-  problem on iPhone specifically, that needs a real Safari check.
+- It renders in Chrome. Safari and Firefox can differ, and nothing here can
+  check them; if the user reports a problem on iPhone specifically, that
+  needs a real Safari, opened by hand.
 - It checks one URL at a time. For a whole site, run it per page and collect
   the reports in one folder.
 - It cannot judge aesthetics, copy or brand fit.

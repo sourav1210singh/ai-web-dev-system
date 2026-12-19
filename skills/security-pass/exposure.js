@@ -48,20 +48,7 @@
  */
 const fs = require("fs");
 const path = require("path");
-
-function loadPlaywright() {
-  try {
-    return require("playwright");
-  } catch (e) {
-    try {
-      return require(path.join(process.env.APPDATA || "", "npm", "node_modules",
-                               "playwright"));
-    } catch (e2) {
-      console.error("playwright is not installed. npm i -g playwright");
-      process.exit(2);
-    }
-  }
-}
+const { launch } = require("../_browser/chrome.js");
 
 const SEV_RANK = { BLOCKER: 0, MAJOR: 1, MINOR: 2, NOTE: 3 };
 
@@ -513,12 +500,11 @@ function report(data) {
 // -------------------------------------------------------------------- run
 
 async function run(url, opts) {
-  const { chromium } = loadPlaywright();
   const findings = [];
   const target = new URL(url);
   const devHost = isDevHost(url);
 
-  const browser = await chromium.launch();
+  const browser = await launch();
   const context = await browser.newContext({ userAgent: BROWSER_UA });
   const page = await context.newPage();
 

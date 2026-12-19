@@ -17,27 +17,8 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { launch } = require("../_browser/chrome.js");
 
-process.env.PLAYWRIGHT_BROWSERS_PATH =
-  process.env.PLAYWRIGHT_BROWSERS_PATH || "C:\\playwright-browsers";
-
-// playwright is installed globally on this machine, which node does not
-// resolve by default — fall back to the npm global root.
-function loadPlaywright() {
-  try { return require("playwright"); } catch (e) { /* keep looking */ }
-  const { execSync } = require("child_process");
-  const roots = [process.env.NODE_PATH];
-  try { roots.push(execSync("npm root -g", { encoding: "utf8" }).trim()); } catch (e) {}
-  roots.push(path.join(process.env.APPDATA || "", "npm", "node_modules"));
-  for (const r of roots) {
-    if (!r) continue;
-    const p = path.join(r, "playwright");
-    if (fs.existsSync(p)) return require(p);
-  }
-  console.error("playwright not found. Install it:  npm i -g playwright");
-  process.exit(2);
-}
-const { chromium } = loadPlaywright();
 
 const DEFAULT_WIDTHS = [390, 1440];
 const HEIGHTS = { 360: 640, 390: 844, 768: 1024, 1024: 768, 1440: 900, 1920: 1080 };
@@ -636,7 +617,7 @@ function buildReport(url, views, reduced) {
   const fullPage = process.argv.includes("--full");
   fs.mkdirSync(outDir, { recursive: true });
 
-  const browser = await chromium.launch();
+  const browser = await launch();
   const views = [];
   try {
     const ctx = await browser.newContext({ deviceScaleFactor: 1 });

@@ -43,7 +43,7 @@ import argparse, hashlib, io, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP_DIRS = {"node_modules", "__pycache__", ".git", "vendor", ".venv",
-             "dist", "build", ".next", "browsers", "playwright-browsers",
+             "dist", "build", ".next", "browsers", "browser-builds",
              # Its own output. Found by one of the readers this file exists to
              # run: a second pass over the same root picked up the briefs from
              # the first and folded them into the new one, so the readers would

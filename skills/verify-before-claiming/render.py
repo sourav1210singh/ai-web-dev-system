@@ -11,9 +11,9 @@ desktop width. A photograph too large to open comes back scaled.
 It renders and it lists. It describes nothing, because the point is that a
 person - or Claude - then opens every file it produced and looks.
 
-Needs poppler for PDFs, ffmpeg for recordings and images, node with
-playwright for pages. It says which of those is missing rather than skipping
-the file quietly.
+Needs poppler for PDFs, ffmpeg for recordings and images, and node plus an
+installed Chrome or Edge for pages. It says which of those is missing rather
+than skipping the file quietly.
 """
 import io, json, os, re, shutil, subprocess, sys, zipfile
 
@@ -24,13 +24,22 @@ MEDIA_EXT = (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".m4a", ".mp3",
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff")
 PAGE_EXT = (".html", ".htm")
 
+ENGINE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "_browser", "chrome.js")
+
+# The engine is passed in by path rather than required by name: this script is
+# written into whatever output directory was asked for, and a relative require
+# would resolve against that directory instead of against the skills folder.
 SHOT_JS = """
-const { chromium } = require('playwright');
+const { launch } = require(process.argv[4]);
 (async () => {
   const [target, outDir] = process.argv.slice(2);
-  const b = await chromium.launch();
+  const b = await launch();
   for (const [name, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
-    const p = await b.newPage({ viewport: { width: w, height: h } });
+    const ctx = await b.newContext({ viewport: { width: w, height: h },
+                                     deviceScaleFactor: w < 768 ? 2 : 1,
+                                     isMobile: w < 768, hasTouch: w < 768 });
+    const p = await ctx.newPage();
     try {
       await p.goto(target, { waitUntil: 'networkidle', timeout: 45000 });
     } catch (e) {
@@ -44,10 +53,10 @@ const { chromium } = require('playwright');
     await p.screenshot({ path: outDir + '/shot_' + name + '_top.png' });
     await p.screenshot({ path: outDir + '/shot_' + name + '_full.png',
                          fullPage: true });
-    await p.close();
+    await ctx.close();
   }
   await b.close();
-})().catch(e => { console.error(String(e)); process.exit(1); });
+})().catch(e => { console.error(String(e && e.message || e)); process.exit(1); });
 """
 
 
@@ -193,13 +202,16 @@ def page_shot(target, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     if not have("node"):
         return [], "node is not installed, so pages cannot be screenshotted"
+    if not os.path.isfile(ENGINE):
+        return [], "the browser engine is missing from %s" % ENGINE
     js = os.path.join(out_dir, "_shot.js")
     io.open(js, "w", encoding="utf-8", newline="\n").write(SHOT_JS)
-    p = run(["node", js, target, out_dir.replace("\\", "/")], timeout=240)
+    p = run(["node", js, target, out_dir.replace("\\", "/"),
+             ENGINE.replace("\\", "/")], timeout=240)
     os.remove(js)
     got = made(out_dir, "shot_")
     if not got:
-        return [], "playwright could not open it: %s" % (p.stderr or "")[:200]
+        return [], "the browser could not open it: %s" % (p.stderr or "")[:200]
     return got, "phone and desktop, top of page and whole page"
 
 

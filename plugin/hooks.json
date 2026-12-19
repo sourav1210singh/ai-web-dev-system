@@ -1,0 +1,60 @@
+{
+  "description": "Five hooks, the same five this system runs in its own workspace. At session start the carry-over context for the folder you are in is read out, so a new session on any account knows what happened before. On every prompt the router names the skills that cover it, and for a whole job such as building a site it prints the ordered chain with the proof file each step has to leave on disk. After a write or an edit a guard says so when the file landed outside the project. On Stop the turn is recorded into the project's own context file, and the claim gate reads the reply about to be sent: if it says something is done, fixed, working or live and nothing in that turn checked it, the reply is blocked and the check to run is named. None of them approves a tool call or changes its input, and any one of them that cannot run exits quietly rather than standing between you and your prompt.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" ../context-system/hook_session_start.py",
+            "timeout": 20,
+            "statusMessage": "Reading this folder's history"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" hook_skill_router.py",
+            "timeout": 30,
+            "statusMessage": "Reading the request"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" ../context-system/hook_guard_write.py",
+            "timeout": 20,
+            "statusMessage": "Checking where that file landed"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" ../context-system/hook_stop.py",
+            "timeout": 30,
+            "statusMessage": "Recording this turn"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" hook_claim_gate.py",
+            "timeout": 30,
+            "statusMessage": "Checking the claim"
+          }
+        ]
+      }
+    ]
+  }
+}

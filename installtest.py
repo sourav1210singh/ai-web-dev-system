@@ -379,6 +379,35 @@ def main():
     finally:
         shutil.rmtree(probe, ignore_errors=True)
 
+    # The browser engine is a library, not a skill, so it has no SKILL.md and
+    # the installer walked straight past it: the tools landed without the one
+    # module every one of them requires. The installed copy failed on the first
+    # page it opened while the source tree it came from worked.
+    import install as _I
+    # An earlier check reloads install from a copy inside a probe directory,
+    # so the shared module's own __file__ and SRC point there afterwards. Ask
+    # it about the real tree instead of whatever the last check left behind:
+    # against an empty probe every comparison here holds and proves nothing.
+    _was = _I.SRC
+    _I.SRC = os.path.join(HERE, "skills")
+    try:
+        names = _I.installable()
+        real_skills = _I.skills()
+        engine_files = [r for _, r in _I.files_of("_browser")]
+        has_md = os.path.isfile(os.path.join(_I.SRC, "_browser", "SKILL.md"))
+    finally:
+        _I.SRC = _was
+    ok("the installer ships the browser engine, which has no SKILL.md",
+       "_browser" in names, ", ".join(names[:4]))
+    ok("and it is still not offered to Claude as a skill",
+       "_browser" not in real_skills and not has_md)
+    ok("the engine itself is among the files that would be copied",
+       any(r.replace("\\", "/") == "chrome.js" for r in engine_files),
+       str(engine_files))
+    ok("every real skill is still installed too",
+       len(real_skills) >= 25 and len(names) == len(real_skills) + 1,
+       "%d vs %d" % (len(names), len(real_skills)))
+
     bad = RESULTS.count(False)
     print("\n%d/%d checks passed" % (len(RESULTS) - bad, len(RESULTS)))
     return 1 if bad else 0

@@ -142,7 +142,25 @@ def load_routes():
 
 
 def resolve_folder(cwd, root):
-    """Map any cwd to the top-level project folder under C:\\Claude-Code."""
+    """Map any cwd to the top-level project folder under the workspace.
+
+    As a plugin there is no workspace of projects to map into: the project
+    is the folder the session is open in, and its history belongs there,
+    not one level under a root that does not exist on that machine.
+    """
+    try:
+        import ctxlib as _c
+        as_plugin = bool(getattr(_c, "AS_PLUGIN", False))
+    except Exception:
+        # The env var alone is not the question. It is set for any plugin's
+        # hook, and this file is the workspace copy as often as the shipped
+        # one: what matters is whether this file is inside that plugin.
+        as_plugin = False
+    if as_plugin:
+        try:
+            return os.path.abspath(root)
+        except Exception:
+            return None
     try:
         cwd = os.path.abspath(cwd)
         root = os.path.abspath(root)
@@ -221,7 +239,13 @@ def main():
     if not cfg:
         # A folder the user added after setup: start it off on its own.
         # The root is treated as multi, since anything can be run from there.
-        at_root = os.path.normcase(folder) == os.path.normcase(os.path.abspath(c.ROOT))
+        # The root is treated as multi because anything can be run from the
+        # workspace root. As a plugin the root IS the project the person
+        # opened, so multi would file every session under its own slug and
+        # the history would arrive as a pile of one-session folders instead
+        # of one stream to read.
+        at_root = (not getattr(c, "AS_PLUGIN", False)) and \
+            os.path.normcase(folder) == os.path.normcase(os.path.abspath(c.ROOT))
         cfg = {"mode": "multi" if at_root else "single",
                "map": {}, "labels": {}, "word_limit": c.WORD_LIMIT}
         if not at_root:

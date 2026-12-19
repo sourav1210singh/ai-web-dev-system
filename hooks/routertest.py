@@ -379,6 +379,19 @@ def main():
     ok("no em or en dashes in the hook or its output", not bad_dashes)
 
     print("")
+    # Fewest questions, most context. He asked for this in general terms, so
+    # it is keyed to no word: it rides with any request that already matched
+    # real work, and stays silent on the ones that matched nothing, which is
+    # the rule this whole hook is built to.
+    rc, ctx, err = run("client ke liye nayi website banao")
+    ok("real work carries the fewest-questions rule",
+       "Fewest questions, most context" in ctx, repr(ctx[-120:]))
+    ok("and it tells the reader where to look before asking",
+       "CONTEXT file" in ctx and "all at once" in ctx, repr(ctx[-120:]))
+    rc, ctx, err = run("thanks bhai")
+    ok("a request that matched nothing still gets nothing at all",
+       ctx.strip() == "", repr(ctx[:80]))
+
     print("%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
     sys.exit(0 if all(RESULTS) else 1)
 

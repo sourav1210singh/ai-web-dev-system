@@ -39,9 +39,14 @@ def make_transcript(path, title, turns):
     io.open(path, "w", encoding="utf-8", newline="\n").write(body)
 
 
-def run_hook(script, payload):
+def run_hook(script, payload, env=None):
+    e = None
+    if env:
+        e = dict(os.environ)
+        e.update(env)
     p = subprocess.run([PY, "-X", "utf8", os.path.join(HERE, script)],
-                       input=json.dumps(payload), capture_output=True, text=True)
+                       input=json.dumps(payload), capture_output=True, text=True,
+                       env=e)
     return p.returncode, p.stdout, p.stderr
 
 
@@ -202,6 +207,40 @@ def main():
        (c.load_config(fresh).get("mode")) == "single",
        str(c.load_config(fresh).get("mode")))
     shutil.rmtree(fresh, ignore_errors=True)
+
+    # ------------------------------------------------- 8b. shipped as a plugin
+    # The plugin folder holds no projects and is shared by every project the
+    # person opens, so the workspace has to be the folder the session is in.
+    # Measured before it was fixed: with the plugin folder as the root,
+    # resolve_folder rejected every real folder and the recorder wrote
+    # nothing at all, which reads exactly like being installed and working.
+    plug_proj = os.path.join(TEST, "_as_plugin")
+    shutil.rmtree(plug_proj, ignore_errors=True)
+    os.makedirs(plug_proj)
+    tP = os.path.join(TRANS, "sessPlug.jsonl")
+    make_transcript(tP, "Plugin Client Site", [
+        turn("2026-12-19T10:00:00.000Z", "hero ka text badal do",
+             "Changed the hero copy.", files=[os.path.join(plug_proj, "index.html")])])
+    plug_env = {"CLAUDE_PLUGIN_ROOT": os.path.dirname(HERE),
+                "CLAUDE_PROJECT_DIR": plug_proj}
+    rc, _, err = run_hook("hook_stop.py",
+                          {"session_id": "sessPlug", "transcript_path": tP,
+                           "cwd": plug_proj, "hook_event_name": "Stop"}, plug_env)
+    ok("as a plugin: the stop hook still exits cleanly", rc == 0, err[-200:])
+    single = os.path.join(plug_proj, ".claude-context", "CONTEXT-01.md")
+    ok("as a plugin: the history lands in the project the session is open in",
+       os.path.isfile(single),
+       str(sorted(os.listdir(os.path.join(plug_proj, ".claude-context")))
+           if os.path.isdir(os.path.join(plug_proj, ".claude-context")) else "nothing written"))
+    ok("as a plugin: one readable stream, not a folder per session",
+       os.path.isfile(single) and "### " in c.read(single),
+       c.read(single)[:120] if os.path.isfile(single) else "no file")
+    ok("as a plugin: the working rules are dropped into the project too",
+       os.path.isfile(os.path.join(plug_proj, "CLAUDE.md")))
+    ok("as a plugin: nothing is written into the plugin folder itself",
+       not os.path.isdir(os.path.join(os.path.dirname(HERE), ".claude-context")),
+       os.path.dirname(HERE))
+    shutil.rmtree(plug_proj, ignore_errors=True)
 
     # ------------------------------------------------------- 9. bad input safety
     for bad in ["", "not json", "{}", '{"cwd":"C:\\\\nope"}']:

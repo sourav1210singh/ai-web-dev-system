@@ -5,7 +5,7 @@ with a system that carries what every project already knows, checks its own
 work before it claims anything, and refuses to ship the things that make a site
 look AI-made.
 
-This repository is that system: 25 skills, one agent, five hooks and 31 tools,
+This repository is that system: 25 skills, one agent, five hooks and 32 tools,
 all built out of real client work and the mistakes it produced.
 
 ---
@@ -181,6 +181,7 @@ impressions. `scaffold.py` is the exception: it builds.
 | `look.js` | Judges a page we built against the house look rules, which were stated in numbers and measured on nothing until now: font sizes in play, shadow tiers, spacing off its base unit, whether one thing is allowed to shout, a purple to blue wash by hue rather than by name, and whether anything reveals on scroll or responds to hover. Every finding quotes the rule it came from. It reads fluid type as fluid type rather than as drift, and a clean run says plainly that this is not the same as the page being good |
 | `install.py` | Set the whole system up on a machine: skills, agents, the context system and the hooks, every file checksum verified and every path resolved from where the files are |
 | `leakcheck.py` | Reads the client names off the machine and refuses to let any of them into this repository |
+| `make_plugin.py` | Builds the whole system into a Claude Code plugin and refuses to ship a broken one: every hook command has to point at a file that is really in the archive, every tool that opens a page has to be able to reach the engine from where it sits, and no log, cache or machine-local leftover gets in |
 | `runtests.py` | Every suite with one command, found by what they print rather than by filename, then the figures below checked against what was just measured. It exists because a number nobody can re-derive in one command is a number that drifts, and all of these had |
 
 ---
@@ -245,6 +246,27 @@ python install.py --apply
 The folder the repo sits in becomes the workspace: projects, context files and
 memory live beside it, and the absolute commands printed inside the skills are
 rewritten to match as they are copied.
+
+### Or as a plugin
+
+On a machine where cloning a repository and running an installer is not what
+anyone wants to do, the same system builds into one file:
+
+```bash
+python make_plugin.py          # writes ../ai-web-dev-system.plugin
+python make_plugin.py --check  # validate it without writing anything
+```
+
+Everything travels: the skills and the browser engine they drive, all five
+hooks, the agent, the templates, the context system that gives each project
+its memory, and the test suites. Nothing of this machine travels: no logs, no
+caches, no context files, no client names.
+
+Installed that way there is no workspace of projects. The project is the
+folder the session is open in, and that is where its `.claude-context/` and
+its `CLAUDE.md` are written. `INSTALL.md` inside the archive has the two
+checks to run in the first two minutes, because a plugin that installs
+cleanly and quietly does nothing looks exactly like one that works.
 
 Hooks need no loading at all; they run every session from the moment they are
 registered. Skills are different, and this README used to claim they "fire on
@@ -401,12 +423,12 @@ what the skill is for.
 
 ## Status
 
-In daily use: 25 skills, one agent, 31 tools and five hooks. The hooks are
+In daily use: 25 skills, one agent, 32 tools and five hooks. The hooks are
 session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,866 checks across 37 test suites, all passing**, plus a full-file verifier
+**1,886 checks across 37 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

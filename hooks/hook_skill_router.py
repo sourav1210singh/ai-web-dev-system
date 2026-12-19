@@ -151,6 +151,12 @@ def plan_for(low):
     return None
 
 
+CONTEXT_FIRST = (
+    "Fewest questions, most context: read the project's CONTEXT file, open "
+    "every file and page named, and check what the job already knows BEFORE "
+    "asking anything. Then ask what none of those can answer, all at once, "
+    "each with your own recommendation. Decide the ordinary calls yourself.")
+
 STANDING = [
     (["login", "logged in", "log in", "profile", "gsc", "gtm", "webflow",
       "wp-admin", "wordpress", "lovable", "open karo", "extension", "browser",
@@ -465,6 +471,12 @@ def main():
                          % (extra, ", ".join(n for _, n, _ in scored[MAX_SKILLS:])))
 
     notes = [t for keys, t in STANDING if hits(low, [k.lower() for k in keys])]
+    # Rides along with any real work, keyed to nothing, because the request it
+    # answers was general: ask fewer questions and understand more before
+    # asking. A question he can answer with "dekh lo" is a question that should
+    # have been a file read.
+    if lines:
+        notes.append(CONTEXT_FIRST)
     if notes:
         lines.append("")
         lines.append("Standing rules this request touches:")

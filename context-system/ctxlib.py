@@ -17,6 +17,19 @@ CTX_DIRNAME  = ".claude-context"
 # holding the projects, the context files and the memory. Worked out
 # from this file's own location, so a clone onto another machine or
 # into another folder needs no editing.
+PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT") or ""
+
+
+def _inside_plugin(here):
+    if not PLUGIN_ROOT:
+        return False
+    try:
+        return os.path.normcase(here).startswith(
+            os.path.normcase(os.path.abspath(PLUGIN_ROOT)))
+    except Exception:
+        return False
+
+
 def _workspace():
     """The folder holding the projects, worked out from this file.
 
@@ -25,14 +38,26 @@ def _workspace():
     <workspace>/.ai-system/context-system, and without this step a tool
     run from the repo would quietly scan the wrong folder and find
     nothing, which looks exactly like having no history.
+
+    Shipped inside a plugin there is no workspace of projects at all: the
+    plugin folder is shared by every project the person opens and holds
+    none of them. The workspace is then the folder the session is working
+    in. Measured rather than reasoned: with the plugin folder as the root,
+    resolve_folder rejected every real project folder, so the recorder
+    reached its verdict and wrote nothing, which reads exactly like being
+    installed and working.
     """
     here = os.path.dirname(os.path.abspath(__file__))
+    if _inside_plugin(here):
+        return os.path.abspath(os.environ.get("CLAUDE_PROJECT_DIR")
+                               or os.getcwd())
     up = os.path.dirname(here)
     if os.path.basename(up) == ".ai-system":
         return os.path.dirname(up)
     return up
 
 
+AS_PLUGIN    = _inside_plugin(os.path.dirname(os.path.abspath(__file__)))
 ROOT         = _workspace()
 # Claude Code names a transcript directory after the working directory with
 # its separators flattened, so C:\Claude-Code becomes C--Claude-Code. Four

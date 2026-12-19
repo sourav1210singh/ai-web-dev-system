@@ -241,11 +241,26 @@ def hooks_registered():
     return sorted(out)
 
 
+# A directory under skills/ that is not a skill: a library the tools require,
+# with no SKILL.md because Claude should never load it as one. It still has to
+# be installed, and that is the whole point of this list. Without it the tools
+# landed in ~/.claude/skills and the engine they all require did not, so every
+# page check in the installed copy died on a missing module while the source
+# tree they were read from worked perfectly.
+SHARED = ("_browser",)
+
+
 def skills():
     if not os.path.isdir(SRC):
         return []
     return sorted(d for d in os.listdir(SRC)
                   if os.path.isfile(os.path.join(SRC, d, "SKILL.md")))
+
+
+def installable():
+    """Everything that is copied: the skills, and the shared libraries."""
+    extra = [d for d in SHARED if os.path.isdir(os.path.join(SRC, d))]
+    return sorted(skills() + extra)
 
 
 def files_of(name):
@@ -270,7 +285,7 @@ def status():
     the thing built to stop unchecked claims."""
     wrong = []
     print("%-24s %-8s %s" % ("SKILL", "FILES", "INSTALLED AT ~/.claude/skills"))
-    for s in skills():
+    for s in installable():
         d = os.path.join(DST, s)
         here = len(files_of(s))
         there = sum(len(f) for _, _, f in os.walk(d)) if os.path.isdir(d) else 0
@@ -350,7 +365,7 @@ def main():
         return install_rules(apply)
     if "--status" in sys.argv:
         return status()
-    names = skills()
+    names = installable()
     if not names:
         print("no skills found in %s" % SRC)
         return 1

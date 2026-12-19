@@ -61,7 +61,28 @@ def run(prompt, hook=HOOK, raw=None):
     return r.returncode, ctx, r.stderr.decode("utf-8", "replace")
 
 
+def check_reads_the_plugins_own_skills():
+    """Run on a machine that only ever installed the plugin, the router read
+    ~/.claude/skills, found nothing of ours, named no skills at all, and then
+    told the reader to run install.py, which is not part of a plugin. Measured
+    against a clean HOME, not reasoned about."""
+    src = io.open(os.path.join(HERE, "hook_skill_router.py"),
+                  encoding="utf-8").read()
+    ok("the router knows when it is running as a plugin",
+       "CLAUDE_PLUGIN_ROOT" in src, "the variable is never read")
+    ok("and it checks the skills are really there, not just that the var is set",
+       "os.path.isdir(" in src and "AS_PLUGIN = bool(PLUGIN_ROOT)" in src,
+       "AS_PLUGIN is set without checking the directory")
+    ok("as a plugin it reads the skills that ship beside it",
+       "INSTALLED = (os.path.join(PLUGIN_ROOT, \"skills\") if AS_PLUGIN" in src,
+       "INSTALLED is not switched")
+    ok("and says nothing about drift, having one copy and no install.py",
+       "if AS_PLUGIN:" in src and src.index("if AS_PLUGIN:") > src.index("def drift("),
+       "drift() does not return early as a plugin")
+
+
 def main():
+    check_reads_the_plugins_own_skills()
     sys.stdout.reconfigure(encoding="utf-8")
 
     # ---------------------------------------------- it reads the real skills

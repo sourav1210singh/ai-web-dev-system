@@ -68,7 +68,34 @@ WRITE = ("Write", {"file_path": os.path.join(TEST_FOLDER, "build.py"),
                    "content": "x"})
 
 
+def check_runs_as_a_plugin():
+    """Shipped as a plugin, the gate reached the right verdict three separate
+    times and threw it away before anyone saw it: first ModuleNotFoundError on
+    the context system it has no sibling copy of, then a bundled copy whose
+    workspace root is the plugin's own folder so every real project failed the
+    scope check, then UnboundLocalError on the line recording the verdict. The
+    error handler caught all three and exited 0, so every session looked fine
+    and the gate had never run. These pin the shape that cannot do that."""
+    src = io.open(os.path.join(HERE, "hook_claim_gate.py"),
+                  encoding="utf-8").read()
+    ok("the gate knows when it is running as a plugin",
+       "AS_PLUGIN = bool(os.environ.get(\"CLAUDE_PLUGIN_ROOT\"))" in src,
+       "AS_PLUGIN not set from the environment")
+    ok("and skips the workspace folder check there, having none to resolve",
+       "if not AS_PLUGIN:" in src and "resolve_folder(cwd, c.ROOT)" in src,
+       "the folder check is not behind AS_PLUGIN")
+    # A plain substring match here found _c.heartbeat inside the very helper
+    # that fixes this, and failed against correct code. Match the bare name.
+    ok("no verdict is recorded through a name bound in only one branch",
+       not re.search(r"(?<![_A-Za-z0-9])c\.heartbeat\(", src),
+       "a bare c.heartbeat survives")
+    ok("the breadcrumb swallows its own failure, so a verdict never rides on it",
+       "def heartbeat(" in src and "except Exception:" in src,
+       "heartbeat is not failure-proof")
+
+
 def main():
+    check_runs_as_a_plugin()
     sys.stdout.reconfigure(encoding="utf-8")
     pre_existing = os.path.isdir(TEST_FOLDER) and not os.path.isfile(
         os.path.join(TEST_FOLDER, MARKER))

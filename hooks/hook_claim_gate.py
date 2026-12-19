@@ -21,6 +21,11 @@ SYS = os.path.dirname(HERE)
 _HOOKS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(_HOOKS)), ".context-system"))
+# Set by Claude Code when this runs from an installed plugin. A plugin has no
+# workspace around it, so the folder check below has nothing to resolve
+# against, and the copy of the context system a plugin carries reports the
+# plugin's own directory as the workspace root.
+AS_PLUGIN = bool(os.environ.get("CLAUDE_PLUGIN_ROOT"))
 LOG = os.path.join(SYS, "hook.log")
 STATE = os.path.join(SYS, "gate-state.json")
 CONFIG = os.path.join(SYS, "gate.json")
@@ -100,6 +105,23 @@ EVIDENCE_BASH = re.compile(
     r"psql|sqlite3|supabase|wp (db|option|post) |"
     r"Invoke-WebRequest|Test-Path|Get-Content|Get-ChildItem"
     r")\b")
+
+
+def heartbeat(where, msg):
+    """A breadcrumb into the context system's heartbeat, when there is one.
+
+    Each of these was c.heartbeat, and c was bound only inside the branch that
+    imports the context system. Running as a plugin, that branch is skipped,
+    so the gate reached its verdict on a real turn, raised UnboundLocalError
+    on the very line that records the verdict, had it swallowed by the error
+    handler, and let a reply through that the workspace install blocked. A
+    verdict must never depend on whether its breadcrumb can be written.
+    """
+    try:
+        import ctxlib as _c
+        _c.heartbeat(where, msg)
+    except Exception:
+        pass
 
 
 def log(msg):
@@ -449,10 +471,40 @@ def main():
     if not tpath or not os.path.isfile(tpath):
         return
 
-    import ctxlib as c
-    from hook_stop import resolve_folder
-    if not resolve_folder(cwd, c.ROOT):
-        return
+    # The folder check keeps the gate inside the workspace's own projects. It
+    # needs the context system, and a plugin installed on another machine does
+    # not have one. Running the gate on every folder is then the honest
+    # default: it is the whole reason the plugin is installed.
+    #
+    # This was a bare import. Shipped as a plugin it raised ModuleNotFoundError
+    # on every single reply, the error handler caught it, wrote it to hook.log
+    # and exited 0, so the session looked fine and the gate had never once run.
+    # Found by running this file out of a built plugin tree rather than by
+    # reading it.
+    # Scope guard, and only for the workspace install: keep the gate inside the
+    # projects the context system tracks. As a plugin there is no such
+    # workspace and the gate belongs in every folder, which is the whole reason
+    # it was installed.
+    #
+    # Both halves were found by running this file out of a built plugin tree.
+    # First the import raised ModuleNotFoundError on every reply, the error
+    # handler caught it, wrote it to hook.log and exited 0, so the session
+    # looked fine and the gate had never once run. Then putting the plugin's
+    # bundled copy on the path fixed the import and broke it differently: that
+    # copy reports the plugin directory as the workspace root, so every real
+    # project folder failed the check and the gate returned just as silently.
+    # A turn that edited a page and then said "Ho gaya" was blocked by the
+    # workspace install and waved through by the plugin, which is how both
+    # were caught.
+    if not AS_PLUGIN:
+        try:
+            import ctxlib as c
+            from hook_stop import resolve_folder
+        except ImportError:
+            pass
+        else:
+            if not resolve_folder(cwd, c.ROOT):
+                return
 
     ts, texts, tools = last_turn(tail_rows(tpath))
     if not ts or not texts:
@@ -472,10 +524,10 @@ def main():
     if not found:
         return
     if HEDGE.search(final):
-        c.heartbeat("Gate", "claim is already hedged, allowed")
+        heartbeat("Gate", "claim is already hedged, allowed")
         return
     if not changed_something(tools):
-        c.heartbeat("Gate", "no change made this turn, allowed")
+        heartbeat("Gate", "no change made this turn, allowed")
         return
     claim = found.group(1)
     ok, how = has_evidence(tools)
@@ -486,14 +538,14 @@ def main():
     if visual:
         seen, how_seen = has_visual_evidence(tools)
         if seen:
-            c.heartbeat("Gate", "looked at it: %s" % how_seen)
+            heartbeat("Gate", "looked at it: %s" % how_seen)
             return
         state[sid] = ts
         try:
             io.open(STATE, "w", encoding="utf-8").write(json.dumps(state, indent=1))
         except Exception:
             pass
-        c.heartbeat("Gate", "BLOCKED: visual claim '%s', never looked at it" % claim)
+        heartbeat("Gate", "BLOCKED: visual claim '%s', never looked at it" % claim)
         log("BLOCKED  visual claim with no screenshot looked at")
         sys.stdout.write(json.dumps({"decision": "block", "reason": (
             "This reply says \"%s\" about something a person judges with their "
@@ -517,7 +569,7 @@ def main():
         return
 
     if ok:
-        c.heartbeat("Gate", "evidence found: %s" % how)
+        heartbeat("Gate", "evidence found: %s" % how)
         return
 
     secondhand = bool(SECONDHAND.search(final))
@@ -526,7 +578,7 @@ def main():
         io.open(STATE, "w", encoding="utf-8").write(json.dumps(state, indent=1))
     except Exception:
         pass
-    c.heartbeat("Gate", "BLOCKED: claimed '%s' with no verification" % claim)
+    heartbeat("Gate", "BLOCKED: claimed '%s' with no verification" % claim)
 
     reason = (
         "This reply says \"%s\" but nothing in this turn checked it. Files were "

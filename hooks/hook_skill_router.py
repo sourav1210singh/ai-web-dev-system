@@ -29,9 +29,21 @@ It can never block a prompt. Any error at all exits silently.
 import io, json, os, re, sys, time
 
 HOME = os.path.expanduser("~")
-INSTALLED = os.path.join(HOME, ".claude", "skills")
 MASTER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "skills")
+# Shipped as a plugin, the skills Claude loads are the ones inside the plugin,
+# so those are the installed copy and there is no second one to drift from.
+# Measured rather than assumed: run against a clean HOME, which is what a
+# machine that only ever installed the plugin looks like, this named no skills
+# at all for "ye form kaam nahi kar raha" and then told the reader to run
+# install.py, a file a plugin user does not have. CLAUDE_PLUGIN_ROOT is set by
+# Claude Code when the hook runs from a plugin, and the skills directory is
+# checked as well, so a stale variable cannot send it somewhere empty.
+PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT") or ""
+AS_PLUGIN = bool(PLUGIN_ROOT) and os.path.isdir(
+    os.path.join(PLUGIN_ROOT, "skills"))
+INSTALLED = (os.path.join(PLUGIN_ROOT, "skills") if AS_PLUGIN
+             else os.path.join(HOME, ".claude", "skills"))
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                      ".router-cache.json")
 MAX_SKILLS = 4
@@ -384,6 +396,10 @@ def cancelled(h, low):
 def drift():
     """The failure this system had no detector running for: the copy Claude
     loads is not the copy that was edited."""
+    if AS_PLUGIN:
+        # One copy, which Claude loads directly. Nothing to compare, and the
+        # install.py this note tells you to run is not part of a plugin.
+        return None
     try:
         if not os.path.isdir(MASTER):
             return None

@@ -122,7 +122,14 @@ at.
 
 - **Never test on a real client site.** The target is nominated for you.
 - **Never enter a credential and never create an account.** Sign-in is done by
-  the account owner.
+  the account owner. A password, a card number, a one-time code and a captcha
+  are never yours to type, whatever the reason given.
+- **Hand the step over, do not stop at it.** Open the page in the browser I
+  name, with my own profile, leave the tab on the exact screen, say in one line
+  what to fill or click, and wait. When I say it is done, read the page
+  yourself before believing it, then carry the whole rest of the job to the end
+  without asking again. The same for a payment to confirm, a DNS record or a
+  verification: open it, park it, one line, wait, check, continue.
 - **Never put a credential value into a reply, a file, a commit or a note.**
   Record only where it lives.
 - **Where a prompt is written for another build tool, write it and stop.** Do not

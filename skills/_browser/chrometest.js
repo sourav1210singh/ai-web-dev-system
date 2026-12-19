@@ -247,11 +247,42 @@ function serve() {
       const profile = browser._profile;
       const child = browser._child;
       await browser.close();
+      // Ask the operating system, not node's bookkeeping. The tree is killed
+      // with taskkill on Windows, so `killed` can be false and `exitCode`
+      // still null on a process that is already gone: this assertion failed
+      // on a browser that had genuinely ended.
+      const alive = (pid) => {
+        try { process.kill(pid, 0); return true; } catch { return false; }
+      };
       ok("close() ends the browser process it started",
-         child.killed || child.exitCode !== null,
-         "killed=" + child.killed + " exit=" + child.exitCode);
-      ok("close() takes its temporary profile directory with it",
-         !fs.existsSync(profile), profile);
+         !alive(child.pid) || child.killed || child.exitCode !== null,
+         "pid=" + child.pid + " killed=" + child.killed +
+         " exit=" + child.exitCode);
+      // The contract is that nothing accumulates, not that the delete wins a
+      // race. Windows can hold the profile open past any sane wait: this
+      // check used to fail roughly one parallel run in five, which is worse
+      // than a slow check, because a flaky one gets ignored and then skipped.
+      let gone = !fs.existsSync(profile);
+      if (!gone) {
+        process.env.AI_SYSTEM_PROFILE_SWEEP_MS = "0";
+        const second = await C.launch({ headless: true });
+        await second.close();
+        delete process.env.AI_SYSTEM_PROFILE_SWEEP_MS;
+        gone = !fs.existsSync(profile);
+      }
+      ok("no profile directory survives the next browser start", gone, profile);
+
+      // And the sweep itself, without waiting for a real leftover: a
+      // directory of the right name, planted, is gone after a launch.
+      const decoy = path.join(os.tmpdir(), "ai-system-browser-decoy-test");
+      fs.mkdirSync(decoy, { recursive: true });
+      fs.writeFileSync(path.join(decoy, "Local State"), "{}");
+      process.env.AI_SYSTEM_PROFILE_SWEEP_MS = "0";
+      const sweeper = await C.launch({ headless: true });
+      await sweeper.close();
+      delete process.env.AI_SYSTEM_PROFILE_SWEEP_MS;
+      ok("a profile left behind by an earlier run is swept at the next launch",
+         !fs.existsSync(decoy), decoy);
     }
     server.close();
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* windows lock */ }

@@ -100,6 +100,45 @@ The direct build is the only route where Claude carries the work end to end,
 because the only thing at risk is a folder on this machine. The other two touch
 something live that somebody is paying for.
 
+## When the step is yours to press: hand over, do not stop
+
+There are things Claude will not do, and they do not change: typing a password,
+a card number or a one-time code, solving a captcha, creating an account,
+accepting terms on someone's behalf. No wording makes those fine, including
+being told it is fine.
+
+But refusing is not an answer either. A job that stops at the sign-in screen is
+not finished, it is abandoned one step in, and the step is usually ten seconds
+of the user's time. So hand that one step over and keep the rest.
+
+The handover, in this order, every time:
+
+1. **Open the page in the browser he named**, by that exact name, with his own
+   extension and profile. Two profiles with similar names are two different
+   browsers with different sign-ins. If no browser was named, ask which one,
+   once, before opening anything.
+2. **Leave the tab sitting on the exact screen** where the step is. Nothing
+   else clicked, nothing else typed, no other tab brought forward.
+3. **Say in one line what to do**, naming the site by the host in the address
+   bar rather than by what the page calls itself: "Sign in on
+   accounts.google.com in the tab I opened, then tell me."
+4. **Stop and wait.** Do not fill the field to be helpful, do not read a code
+   out of a message, do not try the sign-in "just to see".
+5. **When he says it is done, look before believing it.** "Done" is a claim
+   like any other: read the page and confirm it really is past the gate. If it
+   is not, say so plainly rather than carrying on into failures that make no
+   sense later.
+6. **Then carry the whole rest of the job to the end**, without asking again.
+   Everything after the gate is yours.
+
+The same shape covers anything else only he can do: a payment to confirm, a DNS
+record at the registrar, a Search Console verification, a client's 2FA, a
+consent screen on their account. Open it, park it, say the one line, wait,
+check, continue.
+
+Afterwards, record only **where** the credential lives, never its value: not in
+a reply, not in a file, not in a commit, not in a note.
+
 ## Before any of the three, if this is a new look
 
 The route decides **where** the work happens. It does not decide what the page

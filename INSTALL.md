@@ -101,9 +101,16 @@ The page checks drive the Chrome or Edge already on the machine, in a clean
 profile of their own, so they never touch your sessions or your sign-ins.
 
 Anything behind a login is different: it goes through the browser **you
-name**, with your own extension and profile, driven by you. The system never
-signs in and never creates an account. Two profiles with similar names are
-two different browsers, so name the exact one.
+name**, with your own extension and profile. The system never signs in, never
+creates an account, and never types a password, a card number, a one-time code
+or a captcha. Two profiles with similar names are two different browsers, so
+name the exact one.
+
+It does not stop there either. It opens the page in that browser, leaves the
+tab on the exact screen, tells you in one line what to fill or click, and
+waits. You do that one step. When you say it is done it reads the page itself
+to check, and then carries the whole rest of the job to the end without asking
+again. The same for a payment to confirm, a DNS record or a verification.
 
 ## Source
 

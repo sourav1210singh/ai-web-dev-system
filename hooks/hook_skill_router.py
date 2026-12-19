@@ -158,12 +158,21 @@ CONTEXT_FIRST = (
     "each with your own recommendation. Decide the ordinary calls yourself.")
 
 STANDING = [
-    (["login", "logged in", "log in", "profile", "gsc", "gtm", "webflow",
-      "wp-admin", "wordpress", "lovable", "open karo", "extension", "browser",
-      "\u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932", "\u0932\u0949\u0917\u093f\u0928"],
+    (["login", "logged in", "log in", "sign in", "signin", "password",
+      "otp", "2fa", "captcha", "verify karo", "profile", "gsc", "gtm",
+      "webflow", "wp-admin", "wordpress", "lovable", "open karo", "extension",
+      "browser",
+      "\u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932", "\u0932\u0949\u0917\u093f\u0928",
+      "\u092a\u093e\u0938\u0935\u0930\u094d\u0921"],
      "Anything behind a login goes through the browser he names, by that exact "
      "name, with his own extension and profile. Two profiles with similar names "
-     "are different browsers. Never sign in yourself, never create an account."),
+     "are different browsers. Never sign in yourself, never create an account, "
+     "never type a password, a card number or a one-time code. Do not stop "
+     "there either: open the tab, leave it on the exact screen, say in one line "
+     "what to fill or click, naming the host in the address bar, then wait. "
+     "When he says it is done, read the page yourself before believing it, and "
+     "carry the whole rest of the job to the end. build-route has the handover "
+     "in full."),
     (["publish", "published", "deploy", "live kar", "live ho", "go live",
       "\u092a\u092c\u094d\u0932\u093f\u0936", "\u0932\u093e\u0907\u0935"],
      "After publishing: open the live URL and look at the thing that changed, "

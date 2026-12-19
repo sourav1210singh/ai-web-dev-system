@@ -392,6 +392,30 @@ def main():
     ok("a request that matched nothing still gets nothing at all",
        ctx.strip() == "", repr(ctx[:80]))
 
+    # Refusing at the sign-in screen is not an answer: the job stops one step
+    # in, and that step is ten seconds of his time. The rule now carries the
+    # handover, so the session knows to open the tab, park it, ask once, wait,
+    # check, and then finish the rest on its own.
+    rc, ctx, err = run("GSC me login karke top pages nikal do")
+    ok("a login request still names the browser rule",
+       "browser he names" in ctx and "Never sign in yourself" in ctx, repr(ctx[:90]))
+    ok("and it refuses the things that are never Claude's to type",
+       "one-time code" in ctx and "card number" in ctx, repr(ctx[:90]))
+    ok("and it hands the step over instead of stopping at it",
+       "open the tab" in ctx and "say in one line" in ctx, repr(ctx[:90]))
+    ok("and it says to check the page before believing \"done\"",
+       "read the page yourself" in ctx and "rest of the job" in ctx, repr(ctx[:90]))
+    ok("and it points at where the handover is written in full",
+       "build-route" in ctx, repr(ctx[-120:]))
+    rc, ctx, err = run("captcha aa raha hai, aage badho")
+    ok("a captcha brings the same rule", "browser he names" in ctx, repr(ctx[:90]))
+    rc, ctx, err = run("\u092a\u093e\u0938\u0935\u0930\u094d\u0921 \u0921\u093e\u0932 \u0915\u0947 \u0906\u0917\u0947 \u0915\u0930\u094b")
+    ok("so does the Devanagari word for password",
+       "browser he names" in ctx, repr(ctx[:90]))
+    rc, ctx, err = run("client ke liye nayi website banao aur wordpress me login karke live kar do")
+    ok("a whole job plus a login keeps the rule whole, not cut by the budget",
+       "build-route has the handover in full" in ctx, repr(ctx[-140:]))
+
     print("%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
     sys.exit(0 if all(RESULTS) else 1)
 

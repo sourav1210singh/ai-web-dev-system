@@ -31,6 +31,46 @@ const path = require("path");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Kill a process and everything it started. Windows only has taskkill for
+ *  this; elsewhere the process group does it. Best effort either way: a
+ *  process that is already gone is the outcome we wanted. */
+function killTree(pid) {
+  if (!pid) return;
+  try {
+    if (process.platform === "win32") {
+      require("child_process").execFileSync(
+        "taskkill", ["/T", "/F", "/PID", String(pid)],
+        { stdio: "ignore", timeout: 10000 });
+    } else {
+      process.kill(-pid, "SIGKILL");
+    }
+  } catch { /* already gone, or no permission to ask again */ }
+}
+
+/** Remove profile directories an earlier run could not delete.
+ *
+ *  Windows can hold a handle on the profile for longer than any sane wait,
+ *  so close() stops trying and this clears the leftovers at the next launch.
+ *  Only directories older than ten minutes, because another run of these
+ *  tools may be using a fresh one right now. */
+function sweepOldProfiles() {
+  const dir = os.tmpdir();
+  // Ten minutes, so a browser another run started a moment ago is left
+  // alone. The tests set it to 0 to prove the sweep without waiting.
+  const age = Number(process.env.AI_SYSTEM_PROFILE_SWEEP_MS);
+  const cutoff = Date.now() - (Number.isFinite(age) ? age : 10 * 60 * 1000);
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const n of names) {
+    if (!n.startsWith("ai-system-browser-")) continue;
+    const full = path.join(dir, n);
+    try {
+      if (fs.statSync(full).mtimeMs > cutoff) continue;
+      fs.rmSync(full, { recursive: true, force: true });
+    } catch { /* still locked, or gone already: try again next time */ }
+  }
+}
+
 // --------------------------------------------------------------- the browser
 /**
  * Where a real Chrome or Edge lives. Checked in this order so an explicit
@@ -111,6 +151,7 @@ async function launch(opts = {}) {
     throw e;
   }
   const port = await freePort();
+  sweepOldProfiles();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ai-system-browser-"));
   const args = [
     "--remote-debugging-port=" + port,
@@ -253,17 +294,34 @@ class Browser {
     // gone, and "really gone" is later than kill() returning: under a parallel
     // test run a 1.5 second budget was not enough and left ~40 MB behind each
     // time. Wait for the exit, then keep trying for a few seconds.
-    await new Promise((res) => {
+    const waitExit = (ms) => new Promise((res) => {
       if (this._child.exitCode !== null || this._child.signalCode) return res();
       const done = () => res();
       this._child.once("exit", done);
-      setTimeout(done, 5000);
+      setTimeout(done, ms);
     });
-    for (let i = 0; i < 24; i++) {
+    await waitExit(5000);
+    // kill() reaches the browser it started, not the children that browser
+    // started. On Windows the crashpad handler outlives its parent and keeps
+    // a handle on the profile, so the parent can be gone while the directory
+    // still cannot be removed. Kill the tree, then retry.
+    if (this._child.exitCode === null && !this._child.signalCode) {
+      killTree(this._child.pid);
+      // Wait again, so close() does not return while node still believes the
+      // process is running. Without this the caller sees exitCode null on a
+      // browser that taskkill has already ended, which is a lie in the other
+      // direction.
+      await waitExit(3000);
+    }
+    for (let i = 0; i < 40; i++) {
       try { if (this._child.exitCode === null) this._child.kill(); } catch { /* fine */ }
       try { fs.rmSync(this._profile, { recursive: true, force: true }); break; }
       catch { await sleep(250); }
     }
+    // Whatever is still locked here is swept the next time a browser starts.
+    // A directory that cannot be deleted now is a slow handle, not a leak,
+    // and a check that waits long enough for a loaded machine is a check
+    // that is too slow to run before a push.
   }
 }
 

@@ -257,6 +257,14 @@ python make_plugin.py          # writes ../ai-web-dev-system.plugin
 python make_plugin.py --check  # validate it without writing anything
 ```
 
+The repository is itself the plugin, so it can also be added without building
+anything:
+
+```
+/plugin marketplace add sourav1210singh/ai-web-dev-system
+/plugin install ai-web-dev-system@ai-web-dev-system
+```
+
 Everything travels: the skills and the browser engine they drive, all five
 hooks, the agent, the templates, the context system that gives each project
 its memory, and the test suites. Nothing of this machine travels: no logs, no
@@ -428,7 +436,7 @@ session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,886 checks across 37 test suites, all passing**, plus a full-file verifier
+**1,889 checks across 37 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

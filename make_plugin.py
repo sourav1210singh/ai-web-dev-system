@@ -35,21 +35,20 @@ import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "plugin")
 DEFAULT_OUT = os.path.join(os.path.dirname(HERE), "ai-web-dev-system.plugin")
 
-# Whole folders that go in as they are, minus the exclusions below.
-TREES = ["skills", "agents", "templates", "context-system"]
+# Whole folders that go in as they are, minus the exclusions below. The
+# repository is itself the plugin: plugin.json, hooks.json and run.sh live
+# where Claude Code looks for them rather than in a staging folder that has
+# to be copied into place, so there is one copy of each and no step that can
+# be forgotten.
+TREES = ["skills", "agents", "templates", "context-system", "commands",
+         "hooks", ".claude-plugin"]
 
 # Files at the top of the repo that go in.
-FILES = ["README.md", "install.py", "installtest.py", "runtests.py",
-         "runteststest.py", "leakcheck.py", "leakchecktest.py",
+FILES = ["README.md", "INSTALL.md", "install.py", "installtest.py",
+         "runtests.py", "runteststest.py", "leakcheck.py", "leakchecktest.py",
          "make_plugin.py"]
-
-# The hooks folder is assembled rather than copied, because hooks.json and
-# run.sh live in plugin/ and the hook scripts live in hooks/.
-HOOK_FILES = ["hook_skill_router.py", "hook_claim_gate.py",
-              "gatetest.py", "routertest.py"]
 
 # State, caches and machine-local leftovers. A plugin carrying another
 # machine's hook.log is carrying that machine's project names.
@@ -105,32 +104,30 @@ def stage(into):
     """Assemble the plugin tree. Returns the staging directory."""
     os.makedirs(into, exist_ok=True)
 
-    meta = os.path.join(into, ".claude-plugin")
-    os.makedirs(meta, exist_ok=True)
-    shutil.copy2(os.path.join(SRC, "plugin.json"),
-                 os.path.join(meta, "plugin.json"))
-
     for tree in TREES:
         s = os.path.join(HERE, tree)
         if os.path.isdir(s):
             copy_tree(s, os.path.join(into, tree))
 
-    hooks = os.path.join(into, "hooks")
-    os.makedirs(hooks, exist_ok=True)
-    for f in HOOK_FILES:
-        shutil.copy2(os.path.join(HERE, "hooks", f), os.path.join(hooks, f))
-    shutil.copy2(os.path.join(SRC, "hooks.json"), os.path.join(hooks, "hooks.json"))
-    # Written with unix line endings whatever this machine prefers: `sh` on a
-    # mac reads a CRLF shebang line as a filename with a carriage return in it.
-    io.open(os.path.join(hooks, "run.sh"), "w", encoding="utf-8",
-            newline="\n").write(io.open(os.path.join(SRC, "run.sh"),
-                                        encoding="utf-8").read())
+    # Rewritten with unix line endings whatever this machine prefers: `sh` on
+    # a mac reads a CRLF shebang line as a filename with a carriage return in
+    # it, and this repository is edited on Windows.
+    # Read it all the way out before opening it for writing. Written the
+    # other way round, opening for writing truncated the file first and the
+    # read that followed returned nothing: the archive shipped an empty
+    # run.sh, every hook exited 0 without a word, and the plugin looked
+    # installed and did nothing. Which is the fault this whole file exists
+    # to stop, shipped by the file itself.
+    run = os.path.join(into, "hooks", "run.sh")
+    body = io.open(run, encoding="utf-8").read()
+    if not body.strip():
+        raise RuntimeError("run.sh is empty before it was even staged")
+    io.open(run, "w", encoding="utf-8", newline="\n").write(body)
 
     for f in FILES:
         p = os.path.join(HERE, f)
         if os.path.isfile(p):
             shutil.copy2(p, os.path.join(into, f))
-    shutil.copy2(os.path.join(SRC, "INSTALL.md"), os.path.join(into, "INSTALL.md"))
 
     # The gate reads this for its on/off switch and writes gate-state.json
     # beside it. Shipped on, with no state: a plugin should arrive working.
@@ -152,6 +149,7 @@ def validate(root):
     rels = {rel: full for full, rel in every_file(root)}
 
     for must in ("INSTALL.md", "README.md", ".claude-plugin/plugin.json",
+                 ".claude-plugin/marketplace.json", "commands/build.md",
                  "hooks/hooks.json", "hooks/run.sh",
                  "hooks/hook_skill_router.py", "hooks/hook_claim_gate.py",
                  "context-system/hook_stop.py", "context-system/ctxlib.py",
@@ -239,6 +237,37 @@ def validate(root):
     ok("every tool that drives a browser can reach the engine from where it sits",
        not unreachable and len(drivers) >= 7,
        "%d tools, unreachable: %s" % (len(drivers), unreachable))
+
+    # Not "is run.sh there" but "does run.sh run something". An empty file,
+    # a CRLF shebang that `sh` reads as a filename with a carriage return in
+    # it, or a wrapper that cannot find its own folder all exit 0 and say
+    # nothing, which is indistinguishable from a working plugin.
+    sh = shutil.which("sh") or shutil.which("bash")
+    wrapper = rels.get("hooks/run.sh")
+    raw = io.open(wrapper, "rb").read() if wrapper else b""
+    ok("the hook wrapper is not empty and has unix line endings",
+       len(raw) > 200 and b"\r\n" not in raw and raw.startswith(b"#!/bin/sh"),
+       "%d bytes, crlf=%s" % (len(raw), b"\r\n" in raw))
+    if sh and wrapper:
+        probe = subprocess.run(
+            [sh, wrapper, "hook_skill_router.py"],
+            input=json.dumps({"prompt": "client ke liye nayi website banao",
+                              "cwd": root}),
+            capture_output=True, text=True, cwd=os.path.dirname(wrapper),
+            env=dict(os.environ, CLAUDE_PLUGIN_ROOT=root))
+        good = False
+        try:
+            ctx = (json.loads(probe.stdout or "{}")
+                   .get("hookSpecificOutput", {}).get("additionalContext", ""))
+            good = "proof" in ctx or "->" in ctx
+        except Exception:
+            ctx = ""
+        ok("a hook really runs through the wrapper and answers", good,
+           "exit %s, %d bytes out: %r" % (probe.returncode, len(probe.stdout or ""),
+                                          (probe.stderr or probe.stdout or "")[:160]))
+    else:
+        ok("sh is here to run the wrapper with", False,
+           "no sh on PATH, so the wrapper was NOT run")
 
     leaked = [rel for rel in rels
               if os.path.basename(rel) in EXCLUDE_NAMES

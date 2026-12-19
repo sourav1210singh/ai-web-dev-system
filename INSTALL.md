@@ -5,11 +5,34 @@ instead of claiming it, and remembers each project between sessions.
 
 ## Install
 
-1. Copy `ai-web-dev-system.plugin` onto the machine.
-2. In Claude Code, add it as a plugin from that file.
-3. Start a new session in the folder you want to work in.
+Either way works, and both give the same thing.
 
-Nothing else is installed, downloaded or written outside that folder.
+**From the file.** Copy `ai-web-dev-system.plugin` onto the machine and add it
+in Claude Code as a plugin from that file.
+
+**From the repository.** In any Claude Code:
+
+```
+/plugin marketplace add sourav1210singh/ai-web-dev-system
+/plugin install ai-web-dev-system@ai-web-dev-system
+```
+
+Then start a new session in the folder you want to work in. Nothing else is
+installed, downloaded or written outside that folder.
+
+## The three commands
+
+They are thin on purpose: each one hands the work to the same chain the router
+prints, so there is one definition of how a job runs and not two.
+
+| Command | What it starts |
+|---|---|
+| `/build` | A whole site build or rebuild, every step with the proof file it has to leave |
+| `/golive` | The launch gate, which refuses to close while a blocker stands |
+| `/qa` | Six widths, performance, accessibility, SEO, security and exposure on one URL |
+
+You do not have to use them. Saying the job in your own words reaches the same
+place, which is the point of the router.
 
 ## Check it actually works, in two minutes
 

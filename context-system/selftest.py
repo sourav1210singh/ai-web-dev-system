@@ -242,6 +242,35 @@ def main():
        os.path.dirname(HERE))
     shutil.rmtree(plug_proj, ignore_errors=True)
 
+    # 8c. A plugin's skills still quote the paths of the machine they were
+    # written on, and those folders exist nowhere else. The one path known at
+    # run time is the plugin's own, so the session is told it, and told how to
+    # read the rest. An empty project is the first session on a new machine,
+    # which is when it matters most, so it has to arrive there too.
+    empty = os.path.join(TEST, "_as_plugin_empty")
+    shutil.rmtree(empty, ignore_errors=True)
+    os.makedirs(empty)
+    env2 = {"CLAUDE_PLUGIN_ROOT": os.path.dirname(HERE),
+            "CLAUDE_PROJECT_DIR": empty}
+    rc, out, err = run_hook("hook_session_start.py",
+                            {"cwd": empty, "hook_event_name": "SessionStart"}, env2)
+    said = ""
+    try:
+        said = (json.loads(out or "{}").get("hookSpecificOutput", {})
+                .get("additionalContext", ""))
+    except Exception:
+        pass
+    ok("as a plugin: a project with no history still hears where the tools are",
+       "This system's own files" in said, repr((out or err)[:160]))
+    ok("and it names the real folder on this machine, not the authored one",
+       os.path.dirname(HERE).replace("\\", "\\") in said and "rqa.js" in said,
+       said[:160])
+    rc, out, _ = run_hook("hook_session_start.py",
+                          {"cwd": empty, "hook_event_name": "SessionStart"})
+    ok("installed in a workspace, that note is not sent at all",
+       "This system's own files" not in (out or ""), repr((out or "")[:120]))
+    shutil.rmtree(empty, ignore_errors=True)
+
     # ------------------------------------------------------- 9. bad input safety
     for bad in ["", "not json", "{}", '{"cwd":"C:\\\\nope"}']:
         p = subprocess.run([PY, "-X", "utf8", os.path.join(HERE, "hook_stop.py")],

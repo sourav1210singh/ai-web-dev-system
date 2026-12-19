@@ -1,0 +1,18 @@
+{
+  "name": "ai-web-dev-system",
+  "description": "One plugin: the whole system for building client websites and proving the work rather than claiming it.",
+  "owner": {
+    "name": "sourav1210singh"
+  },
+  "plugins": [
+    {
+      "name": "ai-web-dev-system",
+      "description": "Builds and checks client websites so the work is proved rather than claimed, and remembers the project between sessions. A router that turns 'build me a site' into a ten step chain with a named proof file for every step, a Stop gate that refuses a reply saying something is done when nothing in that turn checked it, a recorder that writes each turn into the project's own context file, and 25 skills that measure the page instead of describing it.",
+      "author": {
+        "name": "sourav1210singh"
+      },
+      "category": "productivity",
+      "source": "./"
+    }
+  ]
+}

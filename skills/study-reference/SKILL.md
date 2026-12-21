@@ -85,6 +85,15 @@ elements animate in on scroll, the typical duration and easing, the median
 distance they travel, and what actually changes on hover with the before and
 after values.
 
+**The cookie wall:** the dialog is declined before anything is measured, and
+again just before the screenshot, because a consent script can put its wall up
+six seconds after load and the first run of this tool photographed five walls
+instead of five pages. Where a site offers no reachable refuse button, the
+consent elements are removed and the page's scroll restored, which accepts
+nothing and sets no tracking cookie. Either way the spec says in one line what
+happened, so a number measured from behind a wall is never passed off as a
+number measured from the page.
+
 **Reduced motion:** the page is loaded a second time with
 `prefers-reduced-motion: reduce` and the elements carrying motion are counted
 both times. A reference that does not switch its motion off is common; the
@@ -107,8 +116,9 @@ The loop that makes this worth running:
 ## What it cannot do
 
 - It measures what rendered at that width at that moment. A carousel caught
-  mid-slide, a cookie banner covering the hero, an A/B variant: all possible.
-  Look at the screenshot before trusting the numbers.
+  mid-slide, an A/B variant, a dialog that is not a cookie dialog: all possible.
+  Look at the screenshot before trusting the numbers. The one wall it clears by
+  itself is the cookie dialog, and it says so when it did.
 - It cannot tell you *why* a choice was made, or which parts are good.
 - Motion that only fires on a click, a drag or a form step is not probed. For
   those, drive the page in the browser and watch.

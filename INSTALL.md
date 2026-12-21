@@ -1,4 +1,4 @@
-# AI web dev system — install and check
+# AI web dev system: install and check
 
 A Claude Code plugin that builds and checks client websites, proves the work
 instead of claiming it, and remembers each project between sessions.
@@ -75,10 +75,10 @@ To point the browser work at a particular binary:
 
 The first time a turn is recorded in a folder, it creates:
 
-- `.claude-context/CONTEXT-01.md` — the history, newest at the bottom, a new
+- `.claude-context/CONTEXT-01.md`, the history, newest at the bottom, a new
   numbered file when one reaches 10,000 words
 - `.claude-context/INDEX.md` and `config.json`
-- `CLAUDE.md` — the working rules for that folder, inside a marker block.
+- `CLAUDE.md`, the working rules for that folder, inside a marker block.
   Anything you write outside the markers is yours and is left alone.
 
 That folder is the point of the thing: a new session, on any account, reads

@@ -412,6 +412,11 @@ class APIRequest {
   post(url, opts) { return this._do("POST", url, opts); }
 }
 
+// How long a navigation may sit aborted before we call it dead. A replaced
+// request commits its replacement in milliseconds; a 204 or a refused
+// navigation never commits at all.
+const ABORT_GRACE_MS = 2500;
+
 const DEFAULT_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
@@ -425,6 +430,10 @@ class Page {
     this._listeners = { request: [], response: [], console: [], pageerror: [],
                         browserlog: [], requestfailed: [] };
     this._inflight = new Set();
+    // Every frame's JavaScript context, keyed by the id the protocol gives
+    // it. A consent dialog usually sits in an iframe, and a page measured
+    // from behind a consent wall is a measurement of the wall.
+    this._jsContexts = new Map();
     this._lastActivity = Date.now();
     this._initScripts = [];
     this._failures = [];      // main-frame load failures, for goto's error
@@ -529,6 +538,19 @@ class Page {
                               type: p.type });
         this._emit("requestfailed", { errorText: () => p.errorText || "" });
         break;
+        case "Runtime.executionContextCreated": {
+          const c = p.context || {};
+          const aux = c.auxData || {};
+          this._jsContexts.set(c.id, { origin: c.origin || "", name: c.name || "",
+                                       frameId: aux.frameId, isDefault: !!aux.isDefault });
+          break;
+        }
+        case "Runtime.executionContextDestroyed":
+          this._jsContexts.delete(p.executionContextId);
+          break;
+        case "Runtime.executionContextsCleared":
+          this._jsContexts.clear();
+          break;
       case "Page.loadEventFired":
         this._loaded = true;
         break;
@@ -619,6 +641,30 @@ class Page {
     return null;
   }
 
+    /**
+     * Run one expression in every frame of the page, the main document first,
+     * and return what each answered. For the things that live in an iframe: a
+     * consent dialog, an embedded form, a chat widget. A frame that has gone
+     * away, or that throws, is skipped rather than failing the whole call.
+     */
+    async evaluateInFrames(expression) {
+      const out = [];
+      const ids = [...this._jsContexts.entries()]
+        .sort((a, b) => (b[1].isDefault ? 1 : 0) - (a[1].isDefault ? 1 : 0));
+      for (const [id, info] of ids) {
+        let r;
+        try {
+          r = await this._send("Runtime.evaluate", {
+            expression, contextId: id, returnByValue: true, awaitPromise: true });
+        } catch (e) { continue; }
+        if (r.exceptionDetails) continue;
+        out.push({ origin: info.origin, isDefault: info.isDefault,
+                   value: r.result ? r.result.value : undefined });
+      }
+      return out;
+    }
+
+
   /**
    * waitUntil: "load" | "domcontentloaded" | "networkidle"
    * Resolves to a response object, or throws the way the tools expect so their
@@ -637,7 +683,16 @@ class Page {
     this._lastActivity = Date.now();
 
     const nav = await this._send("Page.navigate", { url });
-    if (nav.errorText) throw new Error(nav.errorText + " at " + url);
+    // Chrome answers net::ERR_ABORTED for navigations it then goes on to commit
+    // perfectly well: a redirect that replaces the first request, a client-side
+    // redirect fired before load, a prerender swap. Measured on 21 Dec 2026:
+    // three live sites all answered this way and all loaded, while a JavaScript
+    // navigation to the same URL worked. So that one error is not a verdict.
+    // Let the lifecycle decide instead, and keep every other error fatal here,
+    // where the message still says which step failed.
+    const softAbort = nav.errorText === "net::ERR_ABORTED";
+    let abortedAt = softAbort ? Date.now() : 0;
+    if (nav.errorText && !softAbort) throw new Error(nav.errorText + " at " + url);
 
     const deadline = Date.now() + timeout;
     const ready = () => {
@@ -649,10 +704,29 @@ class Page {
       return this._loaded;
     };
     while (!ready()) {
-      const mainFailure = this._failures.find((f) => f.type === "Document");
+      // An aborted document request is not a failed page: it is the request
+      // that got replaced, by a redirect or by the next navigation, and a
+      // second one commits moments later. Treating it as fatal is what made
+      // three live sites unreadable here while they opened fine in a browser.
+      const mainFailure = this._failures.find((f) => f.type === "Document" &&
+        f.errorText !== "net::ERR_ABORTED");
       if (mainFailure) throw new Error(mainFailure.errorText + " at " + url);
+      // If nothing has committed a short wait after the abort AND nothing is
+      // in flight, nothing is coming: a 204, a download, a refused navigation.
+      // Fail with the real reason rather than sitting there until the timeout.
+      // The in-flight test is what keeps a slow replacement alive: the first
+      // version of this check used the clock alone and dropped a real site
+      // whose second request simply took longer than the grace window.
+      const aborted = softAbort ||
+        this._failures.some((f) => f.type === "Document" && f.errorText === "net::ERR_ABORTED");
+      if (aborted && !abortedAt) abortedAt = Date.now();
+      if (abortedAt && !this._domReady && !this._loaded && this._inflight.size === 0 &&
+          Date.now() - abortedAt > ABORT_GRACE_MS) {
+        throw new Error("net::ERR_ABORTED at " + url);
+      }
       if (Date.now() > deadline) {
-        const e = new Error(`Timeout ${timeout}ms exceeded waiting for ${waitUntil} at ${url}`);
+        const e = new Error(`Timeout ${timeout}ms exceeded waiting for ${waitUntil} at ${url}` +
+          (abortedAt ? " (a request reported net::ERR_ABORTED and nothing committed after it)" : ""));
         e.name = "TimeoutError";
         throw e;
       }

@@ -107,6 +107,38 @@ ok("the screenshot is taken from the top of the page",
   json.views && json.views[0] ? "scrollY " + json.views[0].shotScrollY : "no json");
 
 fs.rmSync(out, { recursive: true, force: true });
+
+// --- the consent wall ------------------------------------------------------
+// A spec measured from behind a cookie dialog is a spec of the dialog. This
+// fixture puts one up a second and a half after load, which is what a real
+// consent script does, and the screenshot is taken long after that.
+function studyOnce(suffix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "study-consent-"));
+  const u = "file:///" + path.join(HERE, "fixture-consent.html").replace(/\\/g, "/") + suffix;
+  try {
+    execFileSync(process.execPath,
+      [path.join(HERE, "study.js"), u, "--out", dir, "--widths", "1440"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 180000 });
+  } catch (e) { /* the assertions below report it */ }
+  const f = path.join(dir, "spec.md");
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+}
+
+const declined = studyOnce("");
+ok("a late cookie dialog is declined before the page is measured",
+   /Cookie dialog: declined \("Reject all"\)/.test(declined),
+   (declined.match(/- Cookie dialog:.*/) || ["no line"])[0].slice(0, 70));
+ok("and the page behind it is what got measured",
+   /The page behind the wall/.test(declined) || /48px/.test(declined),
+   declined ? "spec written" : "no spec");
+
+const hidden = studyOnce("?accept");
+ok("a dialog offering only Accept is removed, never accepted",
+   /Cookie dialog: no reachable refuse button/.test(hidden),
+   (hidden.match(/- Cookie dialog:.*/) || ["no line"])[0].slice(0, 70));
+ok("and the spec says plainly that nothing was accepted",
+   /Nothing was accepted/.test(hidden), hidden ? "spec written" : "no spec");
+
 const bad = results.filter((r) => !r).length;
 console.log(`\n${results.length - bad}/${results.length} checks passed`);
 process.exit(bad ? 1 : 0);

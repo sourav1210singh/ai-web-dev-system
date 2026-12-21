@@ -95,11 +95,11 @@ literal in the file to find.
 | Skill | What it does |
 |---|---|
 | `responsive-qa` | Opens a page at six real widths and measures what a developer would catch by looking: sideways scroll and the element causing it, tap targets under 44x44, broken images, missing alt, hero dead space, a container that never grows, a heading that is not fluid, `overflow-x:hidden` breaking a sticky header. Exits non-zero on a blocker, so it can gate a claim. |
-| `web-build-standards` | The house defaults: smooth scroll with the gotchas that waste a day, the overflow fixes measured at 320 and 360px, `100svh` for a hero that must fit, motion that respects `prefers-reduced-motion`. |
+| `web-build-standards` | The house defaults: smooth scroll with the gotchas that waste a day, the overflow fixes measured at 320 and 360px, `100svh` for a hero that must fit, motion that respects `prefers-reduced-motion`., and a measured pattern library: what five reference sites actually do with type scale, section rhythm, radii, motion and pinned panels, in numbers |
 | `seo-complete` | Title and meta limits, server-rendered JSON-LD verified from raw HTML, sitemaps built from data rather than a hand-kept list, internal links that actually resolve, and the entity rules that stop `&amp;` rendering literally in a page title. |
 | `launch-files` | The files a site launches without: the real favicon (head tags do not replace `/favicon.ico`), `llms.txt`, `robots.txt`, `og:image`, and the rule that each must carry the live domain, never a preview URL. |
 | `migration-parity` | Everything on the client's old page has to exist on the page replacing it. Compares headings, body text, phone numbers, email addresses, forms, images, alt text and links, one by one, and refuses to pass a page it could not actually read. |
-| `study-reference` | Reads a reference page's real numbers instead of an impression of them: type scale, colour, spacing, section rhythm, every transition and animation with its duration and easing, what changes on hover, what animates in on scroll and how far it travels, and whether any of it is switched off for reduced motion. |
+| `study-reference` | Reads a reference page's real numbers instead of an impression of them: type scale, colour, spacing, section rhythm, every transition and animation with its duration and easing, what changes on hover, what animates in on scroll and how far it travels, and whether any of it is switched off for reduced motion. Declines the cookie dialog first, twice, because the first run of it measured five pages and photographed five consent walls |
 | `security-pass` | Whether a site is safe to put live, measured: transport headers, TLS, mixed content, cookie flags, published source maps, and a secret key shipped into the browser bundle, with the Supabase key types told apart so the public ones are not reported. Separately, what somebody with no login can read out of it, and therefore what an AI handed the link can read out of it. |
 | `ai-image-direction` | Photography that reads as real: the phrases to always include, the negative prompt, and the list of images never to generate at all. |
 
@@ -436,7 +436,7 @@ session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,900 checks across 37 test suites, all passing**, plus a full-file verifier
+**1,908 checks across 37 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

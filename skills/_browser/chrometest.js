@@ -56,6 +56,27 @@ function serve() {
       res.writeHead(200, { "content-type": "text/css" });
       return res.end("body{margin:0;font-family:system-ui}");
     }
+    if (req.url === "/nocontent") {
+      // A navigation Chrome refuses outright: 204 aborts and nothing commits.
+      res.writeHead(204);
+      return res.end();
+    }
+    if (req.url === "/framed") {
+      res.writeHead(200, { "content-type": "text/html" });
+      return res.end("<!doctype html><title>outer</title><iframe src='/landed'></iframe>");
+    }
+    if (req.url === "/landed") {
+      res.writeHead(200, { "content-type": "text/html" });
+      return res.end("<!doctype html><title>landed</title><h1>landed</h1>");
+    }
+    if (req.url === "/bounce") {
+      // The first document is replaced before it finishes: the shape that made
+      // three live sites unreadable here until an aborted document request
+      // stopped counting as a failed page.
+      res.writeHead(200, { "content-type": "text/html" });
+      return res.end("<!doctype html><title>bounce</title>"
+        + "<script>location.replace('/landed')</script>");
+    }
     if (req.url === "/missing") {
       res.writeHead(404, { "content-type": "text/html" });
       return res.end("<h1>no</h1>");
@@ -95,6 +116,7 @@ function serve() {
   if (!exe) {
     console.log("\nNo browser: the live half cannot run, and is not reported as passing.");
     const bad = RESULTS.filter((r) => !r).length;
+
     console.log(`\n${RESULTS.length - bad}/${RESULTS.length} checks passed`);
     process.exit(1);
   }
@@ -238,6 +260,38 @@ function serve() {
     catch (e) { gotoErr = e.message; }
     ok("a page that cannot be reached rejects, so a tool never reports it clean",
        /ERR_|Timeout/i.test(gotoErr), gotoErr.slice(0, 70));
+
+      // --- a navigation that is replaced, and one that is refused ----------------
+      {
+        const navPage = await ctx.newPage();
+        let landed = "", threw = "";
+        try {
+          await navPage.goto(base + "/bounce", { waitUntil: "load", timeout: 15000 });
+          landed = await navPage.evaluate("location.pathname + ' ' + document.title");
+        } catch (e) { landed = "threw: " + e.message; }
+        ok("a document request that is replaced does not fail the page",
+           landed.indexOf("/landed") === 0, landed);
+        const t0 = Date.now();
+        try {
+          await navPage.goto(base + "/nocontent", { waitUntil: "load", timeout: 20000 });
+          threw = "resolved";
+        } catch (e) { threw = e.message; }
+        const took = Date.now() - t0;
+        await navPage.goto(base + "/framed", { waitUntil: "load", timeout: 15000 });
+      await navPage.waitForTimeout(400);
+      const titles = await navPage.evaluateInFrames("document.title");
+      ok("every frame of a page can be asked a question, not just the main one",
+         titles.length >= 2 && titles.some((r) => r.value === "landed")
+           && titles.some((r) => r.value === "outer"),
+         JSON.stringify(titles.map((r) => r.value)));
+      ok("and the main document is the one it answers first",
+         titles.length > 0 && titles[0].isDefault === true && titles[0].value === "outer",
+         JSON.stringify(titles[0] || null));
+
+      ok("a navigation that never commits still fails, and fails fast",
+           threw.indexOf("net::ERR_ABORTED") > -1 && took < 9000, threw + " in " + took + "ms");
+        await navPage.close();
+      }
 
     await ctx.close();
   } catch (e) {

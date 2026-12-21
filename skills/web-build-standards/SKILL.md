@@ -1,6 +1,6 @@
 ---
 name: web-build-standards
-description: The house defaults for every website built or changed here. Smooth scroll with Lenis, motion instead of a flat page, the small-phone overflow fixes, hero that fits the screen, footers that are built rather than dropped in, no AI-tell punctuation or styling, SEO basics at build time, and forms that actually submit. Ships a scaffold that already meets all of it and is tested against the SEO, accessibility and security passes. Carries the security rules an AI builder gets wrong by default, row level security on every table, authorisation on the server rather than in the page, only the columns the page renders, no secret key in the browser, edge functions that check the caller, and nothing user-supplied rendered as markup or built into a query, plus the prompt to send with a new build and the two-phase audit prompt for a site that was already built this way. A prompt to the builder works; a prompt on the page does not, and a prompt is a claim until exposure.js measures it. Apply these without being asked on any new site, page, section or redesign, in Lovable, WordPress, Webflow, Next or plain HTML. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "footer", "footer banao", "footer design", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", or any request that produces front-end output.
+description: The house defaults for every website built or changed here. Smooth scroll with Lenis, motion instead of a flat page, the small-phone overflow fixes, hero that fits the screen, footers and sections built from measured references rather than dropped in, no AI-tell punctuation or styling, SEO basics at build time, and forms that actually submit. Ships a scaffold that already meets all of it and is tested against the SEO, accessibility and security passes. Carries the security rules an AI builder gets wrong by default, row level security on every table, authorisation on the server rather than in the page, only the columns the page renders, no secret key in the browser, edge functions that check the caller, and nothing user-supplied rendered as markup or built into a query, plus the prompt to send with a new build and the two-phase audit prompt for a site that was already built this way. A prompt to the builder works; a prompt on the page does not, and a prompt is a claim until exposure.js measures it. Apply these without being asked on any new site, page, section or redesign, in Lovable, WordPress, Webflow, Next or plain HTML. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "footer", "footer banao", "footer design", "reference site", "iske jaisa section", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", or any request that produces front-end output.
 ---
 
 # House build standards
@@ -139,6 +139,102 @@ example *"scroll karne pe pill shape me ho jaye, centre me ho jaye"*: full-width
 and flush at the top, then on scroll it pulls into a centred rounded pill with a
 max width and a blurred background. Transition the width, radius, padding and
 background, not `position`.
+
+### Patterns worth copying, measured
+
+Six sites were handed over as examples of good work. All five that are live were
+opened on 21 December 2026 at 390px and 1440px with `study.js`, cookie dialogs
+declined first, and every number below is off those pages. They are not a style
+to copy; they are the range a careful site sits in, and the answer when a client
+asks why a heading is that size.
+
+`node skills/study-reference/study.js <url> --out <dir>` produces the same
+report for any reference a client sends. Do that rather than guessing, and
+rather than trusting a screenshot.
+
+**Type: the headline roughly doubles from phone to desktop, and no more.**
+
+| Site | h1 at 390 | h1 at 1440 | Ratio | Body at 1440 | Families |
+|---|---|---|---|---|---|
+| deltacafes.com | 42px | 77.3px | 1.84 | 16px | 2 |
+| zenarate.com | 32px | 64px | 2.00 | 16px | 4 |
+| auar.io | 39.7px | 88px | 2.22 | 14px | 1 |
+| agencyhabitat.com | 37px | 70px | 1.89 | 18px | 2 |
+
+Four sites, four different designers, and the ratio sits between 1.84 and 2.22.
+A hero that is 36px on a phone and 120px on a laptop is not bold, it is
+unbuilt: nobody checked the phone. Body copy stays between 14px and 18px at
+1440 on all of them. Two type families is the norm, a display face and a
+grotesque; auar.io ships one and loses nothing.
+
+**Rhythm: sections are shorter than people think.**
+
+Between 7 and 13 sections per page. Most are 0.3 to 1.2 times the viewport
+height; the full-height ones are the hero and the closing call to action, not
+the middle. The exceptions are deliberate: zenarate.com has one 4.13x section,
+which is the pinned scroll sequence, and deltacafes.com one at 2.15x, which is
+an interactive quiz. Section padding at 1440 runs 50px to 166px top, and
+collapses to 24px to 135px at 390.
+
+**Shape: one radius family per site, used everywhere.**
+
+auar.io uses 3px and nothing else. agencyhabitat.com uses a full pill (9999px)
+for buttons and 20px for cards. zenarate.com runs 8/16/20/80/200px. The rule is
+not which number, it is that a page using four unrelated radii looks assembled
+rather than designed.
+
+**Motion: short, few, and consistent.**
+
+Interface transitions measured at 0.2s to 0.675s. Scroll reveals, where they
+exist, are 1s and travel 35px to 50px on auar.io, which is the one that reads
+best. The easings in use are real curves, not `ease`:
+`cubic-bezier(0.77, 0, 0.175, 1)`, `cubic-bezier(0.19, 1, 0.22, 1)`,
+`cubic-bezier(0.215, 0.61, 0.355, 1)`, and one overshoot,
+`cubic-bezier(0.34, 1.56, 0.64, 1)`, used only on a small element.
+
+How much actually animates in on scroll, measured below the fold: 1 element of
+400 on deltacafes, 6 of 143 on normalisboring, 8 of 367 on agencyhabitat, 36 of
+400 on auar, 40 of 400 on zenarate. Between a quarter of a percent and ten
+percent. A page where everything rises into view is a page nobody measured.
+
+**Pinned panels and blurred bars, with the numbers.**
+
+- deltacafes.com: a 900px sticky panel (exactly 100vh) and a fixed bar at
+  `backdrop-filter: blur(24px)` over `rgba(110, 110, 110, 0.65)`.
+- agencyhabitat.com: a sticky 90px header and a fixed panel at `blur(20px)` over
+  `rgba(134, 75, 88, 0.6)`, which is its own maroon at 60 percent rather than
+  grey.
+- zenarate.com: a fixed 98px nav, a sticky 684px panel and a sticky 900px
+  section, which is the pinned sequence.
+- auar.io: a fixed 56px header that does not change on scroll at all.
+
+The blur tint is always the page's own colour, never neutral grey. That is the
+difference between frosted and dirty.
+
+**Hover, where anything happens at all.**
+
+auar.io fades a link to 60 percent opacity over 0.25s. agencyhabitat.com gives
+a nav item a solid background and a scale of 1.015 by 0.983, a squash rather
+than a lift, over 0.2s. On the other three nothing measurable changes on a
+link, because their hover work is on cards and media instead.
+
+**Images: the half nobody looks at.**
+
+deltacafes ships 144 images, 143 with `srcset` and none lazy. zenarate ships
+135 with 134 lazy but only 41 with `srcset`. auar ships 52, 46 with `srcset`,
+47 lazy. agencyhabitat ships 7, because its page is SVG and type.
+normalisboring ships 29 with neither `srcset` nor lazy loading, and it is the
+heaviest page of the five for what it shows. Ship both: `srcset` for the size,
+`loading="lazy"` for everything below the fold, and never lazy-load the hero.
+
+**What none of them do, so do not copy it.**
+
+All five keep every transition and animation running under
+`prefers-reduced-motion: reduce`. Measured both ways: the counts are identical
+on four of them and within three elements on the fifth. It is the most common
+accessibility failure on good-looking sites, and it is one media query.
+
+### The footer
 
 **The footer is the last thing anyone sees, so it gets built, not dropped in.**
 Six footers worth copying, every number below measured on 21 December 2026 at

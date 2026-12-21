@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consent fixture</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; color: #1a1a1a; }
+  section { padding: 64px 32px; }
+  h1 { font-size: 48px; line-height: 48px; margin: 0 0 16px; }
+  .wall {
+    position: fixed; inset: 0; z-index: 9999; background: #fff;
+    display: flex; flex-direction: column; justify-content: center;
+    align-items: center; gap: 16px; padding: 32px; text-align: center;
+  }
+  .wall button { font-size: 16px; padding: 12px 20px; border-radius: 8px; }
+</style>
+</head>
+<body>
+  <section>
+    <h1>The page behind the wall</h1>
+    <p>Everything a reference spec is supposed to measure lives here.</p>
+  </section>
+  <section style="padding:96px 32px;background:#f3efe9">
+    <h2 style="font-size:32px;margin:0">A second section</h2>
+  </section>
+  <script>
+    // The dialog arrives late on purpose: a consent script that is instant is
+    // not the one that breaks a measurement. Delta's took about six seconds.
+    var acceptOnly = location.search.indexOf("accept") > -1;
+    setTimeout(function () {
+      document.documentElement.style.overflow = "hidden";
+      document.body.style.overflow = "hidden";
+      var w = document.createElement("div");
+      w.className = "wall cookie-banner";
+      w.innerHTML = "<p>We use cookies on this site.</p>";
+      var accept = document.createElement("button");
+      accept.textContent = "Accept all";
+      accept.onclick = function () { w.remove(); };
+      if (!acceptOnly) {
+        var reject = document.createElement("button");
+        reject.textContent = "Reject all";
+        reject.onclick = function () {
+          w.remove();
+          document.documentElement.style.overflow = "";
+          document.body.style.overflow = "";
+        };
+        w.appendChild(reject);
+      }
+      w.appendChild(accept);
+      document.body.appendChild(w);
+    }, 1500);
+  </script>
+</body>
+</html>

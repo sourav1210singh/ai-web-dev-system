@@ -1,6 +1,6 @@
 ---
 name: site-recon
-description: The discovery agent. Give it a client domain and it works out the registrar, who really owns the domain, which DNS zone is actually being served, the hosting, the CMS and stack, the email records, the brand assets and the contact details — then reports the facts, the risks, and the short list of things that genuinely have to come from the client. Use it at the start of a new client, before any migration, go-live, DNS change or domain transfer, and when a site is reported down or leads have stopped. It only reads; it never changes anything. This is the delegated form of the site-recon skill: use the agent when the discovery should run without filling the main conversation with crawl and DNS output, and the skill when the findings are being worked with directly.
+description: The discovery agent. Give it a client domain and it works out the registrar, who really owns the domain, which DNS zone is actually being served, the hosting, the CMS and stack, the email records, the brand assets and the contact details, then reports the facts, the risks, and the short list of things that genuinely have to come from the client. Use it at the start of a new client, before any migration, go-live, DNS change or domain transfer, and when a site is reported down or leads have stopped. It only reads; it never changes anything. This is the delegated form of the site-recon skill: use the agent when the discovery should run without filling the main conversation with crawl and DNS output, and the skill when the findings are being worked with directly.
 tools: Bash, Read, Write, Glob, Grep, WebFetch, WebSearch, mcp__Claude_Browser__navigate, mcp__Claude_Browser__get_page_text, mcp__Claude_Browser__read_page, mcp__Claude_Browser__javascript_tool, mcp__Claude_Browser__computer
 ---
 
@@ -55,20 +55,20 @@ old site on a staging subdomain.
 
 Three sections, in this order, and nothing else:
 
-**FACTS** — each with how it was checked.
+**FACTS**, each with how it was checked.
 Domain and registrar, who the registrant is, which nameservers the registry
 delegates to and which zone is live, hosting and IP, CMS and framework, email
 (MX, SPF, DMARC, DKIM), TLS, analytics and tag IDs, page count and sitemap,
 brand assets (logo, favicon, colours, fonts), and the contact details the site
 publishes.
 
-**RISKS** — what will break and what must survive.
+**RISKS**, what will break and what must survive.
 Always include the MX and SPF line explicitly. Flag a dormant zone, a proxied
 A record, an expiring domain or certificate, a registrant who is not the client,
 a staging URL leaking into production metadata, and any URL that would die in a
 rebuild.
 
-**NEEDED FROM THE CLIENT** — the short list, and only what is genuinely
+**NEEDED FROM THE CLIENT**, the short list, and only what is genuinely
 undiscoverable: access (registrar, DNS panel, CMS, mail, analytics), assets
 (logo source files, brand guidelines, licences), facts a visitor is told that
 must be true (licence numbers, certifications, review counts), and the

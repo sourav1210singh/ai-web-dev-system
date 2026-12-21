@@ -380,6 +380,87 @@ async function scrollThrough(page) {
   });
 }
 
+// ---------------------------------------------------------- in-page: consent
+/**
+ * Decline the cookie dialog, because a measurement taken behind one is a
+ * measurement of the dialog. Found on the first real run of this tool against
+ * five live sites: every screenshot was of the consent wall, the page behind it
+ * never scrolled, and the motion numbers were therefore nonsense.
+ *
+ * Only ever the refusing button. If a site offers nothing but "Accept", the
+ * spec says so and the numbers are reported as taken behind the wall, because
+ * accepting on someone's behalf is not this tool's to do.
+ */
+function declineConsent() {
+  var no = /^(reject all|reject|decline|deny|refuse|only necessary|necessary only|essential only|continue without|rejeitar todos|rejeitar|rechazar todo|rechazar|refuser tout|refuser|ablehnen|alle ablehnen|weigeren)\b/i;
+  var yes = /^(accept|allow|agree|got it|aceitar|aceptar|accepter|zustimmen)\b/i;
+  var seen = "";
+  var els = [].slice.call(document.querySelectorAll("button,a,[role=button],input[type=button]"));
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i];
+    var txt = (el.textContent || el.value || "").trim();
+    if (!txt || txt.length > 40) continue;
+    var box = el.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    if (no.test(txt)) { el.click(); return { declined: txt }; }
+    if (yes.test(txt)) seen = txt;
+  }
+  // No refusing button we can reach. The dialog's buttons are often inside an
+  // out-of-process iframe, where no script of ours can click them. Take the
+  // wall out of the way instead: remove the known containers and give the page
+  // its scroll back. Nothing is accepted by doing this, no consent is given and
+  // no tracking cookie is set, and the numbers below are then the page's own.
+  var walls = [
+    "#CybotCookiebotDialog", "#CybotCookiebotDialogBodyUnderlay",
+    ".cky-consent-container", ".cky-overlay", ".cky-modal",
+    "#onetrust-consent-sdk", "#usercentrics-root", "#cmpwrapper",
+    "[id*='cookie-banner' i]", "[class*='cookie-banner' i]",
+    "[class*='cookie-consent' i]", "[id*='cookie-consent' i]",
+    "[class*='cookiebanner' i]", "[aria-label*='cookie' i][role='dialog']"
+  ];
+  var removed = 0;
+  walls.forEach(function (sel) {
+    var list;
+    try { list = document.querySelectorAll(sel); } catch (e) { return; }
+    [].slice.call(list).forEach(function (el) { el.remove(); removed++; });
+  });
+  // Anything fixed, covering most of the screen, that says "cookie".
+  [].slice.call(document.querySelectorAll("div,section,aside")).forEach(function (el) {
+    if (removed > 8) return;
+    var s = getComputedStyle(el);
+    if (s.position !== "fixed" && s.position !== "sticky") return;
+    var r = el.getBoundingClientRect();
+    if (r.width * r.height < innerWidth * innerHeight * 0.25) return;
+    if (!/cookie|consent/i.test(el.textContent || "")) return;
+    el.remove(); removed++;
+  });
+  if (removed) {
+    [document.documentElement, document.body].forEach(function (el) {
+      if (!el) return;
+      el.style.overflow = ""; el.style.position = ""; el.style.height = "";
+      el.classList.remove("cky-modal-open", "cookie-open", "no-scroll", "overflow-hidden");
+    });
+    return { hidden: removed, offered: seen || "" };
+  }
+  return seen ? { blocked: seen } : { none: true };
+}
+
+
+/**
+ * Run the decline-or-hide step and say what it did. Called twice: once after
+ * load, and again just before the screenshot, because a consent script can
+ * take six seconds to put its dialog up. The first Delta run measured a clean
+ * page and then photographed the cookie wall that had appeared meanwhile.
+ */
+async function clearConsent(page) {
+  try {
+    return await page.evaluate("(" + declineConsent.toString() + ")()");
+  } catch (e) {
+    return { error: String(e.message || e).slice(0, 80) };
+  }
+}
+
+
 async function studyWidth(ctx, url, w, outDir, fullPage) {
   const page = await ctx.newPage();
   await page.setViewportSize({ width: w, height: HEIGHTS[w] || 900 });
@@ -397,6 +478,13 @@ async function studyWidth(ctx, url, w, outDir, fullPage) {
     }
   }
   await page.waitForTimeout(1200);
+
+    // Decline the cookie dialog before anything is measured. Everything below
+    // reads the rendered page, and a modal with the body scroll locked under
+    // it is not the page.
+    let consent = await clearConsent(page);
+    if (consent && (consent.declined || consent.hidden)) await page.waitForTimeout(900);
+
 
   const before = await page.evaluate(markBelowFold);
   const tokens = await page.evaluate(readTokens);
@@ -448,11 +536,18 @@ async function studyWidth(ctx, url, w, outDir, fullPage) {
   // at the footer, and a footer is no use as a design reference.
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(700);
+  // Again, because a consent script can put its dialog up long after load,
+  // and the screenshot is the half of this report a person actually looks at.
+  const late = await clearConsent(page);
+  if (late && (late.declined || late.hidden)) {
+    await page.waitForTimeout(600);
+    if (!consent || consent.none) consent = late;
+  }
   const shotScrollY = await page.evaluate(() => Math.round(window.scrollY));
   const shot = path.join(outDir, `study-${w}.png`);
   await page.screenshot({ path: shot, fullPage });
   await page.close();
-  return { width: w, status, tokens, motion, hover, reveal, headerAfter,
+  return { width: w, status, consent, tokens, motion, hover, reveal, headerAfter,
     screenshot: shot, shotScrollY };
 }
 
@@ -475,6 +570,15 @@ function buildReport(url, views, reduced) {
     if (v.error) { L.push(`## ${v.width}px`, ``, `Could not load: ${v.error}`, ``); continue; }
     const t = v.tokens, m = v.motion;
     L.push(`## ${v.width}px  (HTTP ${v.status})`, ``);
+    const c = v.consent || {};
+    if (c.declined) L.push(`- Cookie dialog: declined ("${c.declined}")`, ``);
+    else if (c.hidden) L.push(`- Cookie dialog: no reachable refuse button, so `
+      + `${c.hidden} consent element(s) were removed and the page's scroll `
+      + `restored before measuring. Nothing was accepted.`, ``);
+    else if (c.blocked) L.push(`- Cookie dialog: **not dismissed**. It offered only `
+      + `"${c.blocked}", which this tool will not click, so everything below was `
+      + `measured behind it and the screenshot is of the dialog.`, ``);
+    else if (c.error) L.push(`- Cookie dialog: could not be checked (${c.error})`, ``);
     L.push(`### Type`, ``);
     for (const [role, d] of Object.entries(t.type)) {
       L.push(`- **${role}** — ${d.family} ${d.size}/${d.lineHeight}, weight ${d.weight}` +

@@ -436,7 +436,7 @@ session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,908 checks across 37 test suites, all passing**, plus a full-file verifier
+**1,915 checks across 37 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

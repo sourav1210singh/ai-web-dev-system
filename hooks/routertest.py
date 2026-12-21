@@ -366,9 +366,11 @@ def main():
         run("is site ka contact form kaam nahi kar raha")
     per = (time.time() - t) / 6
     ok("fast enough that nobody turns it off", per < 1.0, "%.0f ms" % (per * 1000))
-    ok("the cache file was written and is keyed on the skills' mtime",
-       os.path.isfile(R.CACHE) and
-       "stamp" in json.loads(io.open(R.CACHE, encoding="utf-8").read()))
+    cached = (json.loads(io.open(R.CACHE, encoding="utf-8").read())
+              if os.path.isfile(R.CACHE) else {})
+    ok("the cache file was written and is keyed on the skills' content",
+       bool(cached.get("key")) and "stamp" not in cached,
+       ", ".join(sorted(cached)))
 
     # ------------------------------------------------- it reports its own drift
     ok("drift() compares master against installed and returns a string or None",
@@ -425,6 +427,75 @@ def main():
     rc, ctx, err = run("footer design thoda better kar do")
     ok("so does asking for a better footer design",
        "web-build-standards" in ctx, repr(ctx[:120]))
+
+    # ------------------------------------------- the cache cannot go stale
+    # The index is cached because this hook runs on every prompt. It used to
+    # be keyed on the NEWEST modification time under the skills folder, and
+    # the trap is the word newest: a maximum over the tree cannot see a
+    # change to any file that is not itself the newest. Restore one skill
+    # from a backup while a second skill sits there untouched and newer, and
+    # the maximum does not move, so the cache looked current while holding
+    # an index of text that was no longer on disk. That is what happened
+    # here on 21 Dec 2026. These checks reproduce it exactly: demo-two is
+    # never edited and always has the later timestamp, so it pins the
+    # maximum, and demo-one is changed underneath it.
+    import shutil
+    tmp = tempfile.mkdtemp(prefix="router-cache-")
+    one = os.path.join(tmp, "skills", "demo-one", "SKILL.md")
+    two = os.path.join(tmp, "skills", "demo-two", "SKILL.md")
+    os.makedirs(os.path.dirname(one)); os.makedirs(os.path.dirname(two))
+
+    def write_skill(path, name, phrase, when=None):
+        io.open(path, "w", encoding="utf-8", newline="\n").write(
+            "---\nname: %s\ndescription: A throwaway skill. "
+            'Triggers on "%s".\n---\n\nBody.\n' % (name, phrase))
+        if when is not None:
+            os.utime(path, (when, when))
+
+    keep = (R.INSTALLED, R.CACHE)
+    R.INSTALLED = os.path.join(tmp, "skills")
+    R.CACHE = os.path.join(tmp, "router-cache.json")
+    try:
+        write_skill(two, "demo-two", "gamma trigger")
+        pinned = os.path.getmtime(two)
+        write_skill(one, "demo-one", "alpha trigger", when=pinned - 600)
+
+        first = R.load_index()
+        ok("the index is built from the skills on disk",
+           first.get("demo-one") == ["alpha trigger"] and
+           first.get("demo-two") == ["gamma trigger"], repr(first))
+        ok("and the cache file is written", os.path.isfile(R.CACHE))
+
+        # Prove the cache is read rather than quietly rebuilt every time. A
+        # cache nothing reads would pass every staleness check below while
+        # doing nothing, which is the shape of a dead optimisation.
+        c = json.loads(io.open(R.CACHE, encoding="utf-8").read())
+        c["index"] = {"demo-one": ["poisoned"]}
+        io.open(R.CACHE, "w", encoding="utf-8").write(json.dumps(c))
+        ok("an unchanged folder is served from the cache",
+           R.load_index().get("demo-one") == ["poisoned"])
+
+        # The real thing: demo-one gets new text and keeps an older
+        # timestamp, so the folder's newest file is still demo-two and the
+        # maximum has not moved a microsecond.
+        write_skill(one, "demo-one", "beta trigger", when=pinned - 600)
+        ok("the folder's newest timestamp did not move, so the old key was blind",
+           abs(R.newest(R.INSTALLED) - pinned) < 0.001,
+           "%r vs %r" % (R.newest(R.INSTALLED), pinned))
+        ok("an edit under an unchanged newest timestamp invalidates the cache",
+           R.load_index().get("demo-one") == ["beta trigger"],
+           repr(R.load_index()))
+
+        # Same blindness on a delete: removing a file that is not the newest
+        # leaves the maximum where it was.
+        os.remove(one)
+        ok("the newest timestamp still has not moved",
+           abs(R.newest(R.INSTALLED) - pinned) < 0.001)
+        ok("and a removed skill leaves the index",
+           "demo-one" not in R.load_index(), repr(R.load_index()))
+    finally:
+        R.INSTALLED, R.CACHE = keep
+        shutil.rmtree(tmp, ignore_errors=True)
 
     print("%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
     sys.exit(0 if all(RESULTS) else 1)

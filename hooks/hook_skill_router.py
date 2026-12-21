@@ -18,7 +18,7 @@ Three rules it is built to, each from a failure already recorded in memory:
   * Silence beats noise. A check people learn to ignore is worse than no check,
     so when nothing matches this writes nothing at all.
   * It must stay fast. A check that gets slow stops being run, so the trigger
-    index is cached and keyed on the skills' own mtimes.
+    index is cached and keyed on the skills' own content.
   * It reads the INSTALLED skills, not the master, because the installed copy
     is what Claude actually loads. It also compares the two and says so when
     they differ, which is the exact failure that left five skills eighteen days
@@ -26,7 +26,7 @@ Three rules it is built to, each from a failure already recorded in memory:
 
 It can never block a prompt. Any error at all exits silently.
 """
-import io, json, os, re, sys, time
+import hashlib, io, json, os, re, sys, time
 
 HOME = os.path.expanduser("~")
 MASTER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -46,6 +46,15 @@ INSTALLED = (os.path.join(PLUGIN_ROOT, "skills") if AS_PLUGIN
              else os.path.join(HOME, ".claude", "skills"))
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                      ".router-cache.json")
+
+# Bump when the shape of a cached index changes, so an old cache written by
+# an older copy of this file is not trusted on its content key alone.
+CACHE_VERSION = 2
+
+# How much of a SKILL.md the frontmatter description can occupy. The index is
+# built from this much and the cache key covers exactly the same bytes, so a
+# change the index would not have seen cannot invalidate it either.
+HEAD_BYTES = 6000
 MAX_SKILLS = 4
 BUDGET = 1600
 # A run plan replaces the skill list rather than sitting beside it, so it needs
@@ -307,18 +316,58 @@ def parse_triggers(desc):
     return [q.strip().lower() for q in re.findall(r'"([^"]{2,60})"', m.group(1))]
 
 
-def build_index():
-    idx = {}
+def read_heads():
+    """The front of every installed SKILL.md, which is all the index is built
+    from. Read once and used twice: to decide whether the cache is still
+    good, and, when it is not, to build the new index without reading the
+    same files again."""
+    out = []
     if not os.path.isdir(INSTALLED):
-        return idx
+        return out
     for name in sorted(os.listdir(INSTALLED)):
         p = os.path.join(INSTALLED, name, "SKILL.md")
         if not os.path.isfile(p):
             continue
         try:
-            head = io.open(p, encoding="utf-8", errors="ignore").read(6000)
+            out.append((name, io.open(p, encoding="utf-8",
+                                      errors="ignore").read(HEAD_BYTES)))
         except OSError:
             continue
+    return out
+
+
+def index_key(heads):
+    """What the cached index is keyed on: the content it was built from.
+
+    This was a modification time, and a modification time answers a question
+    nobody asked. A file restored from a backup, checked out from an older
+    commit, or copied in with its timestamp preserved is older than the
+    cache stamp while being different from what the cache holds, so the
+    router went on matching against skills that were no longer on disk. That
+    happened here on 21 Dec 2026 and cost a wrong test result before anyone
+    suspected the cache. Content cannot lie about itself.
+
+    SUPPLEMENT is folded in because it adds trigger phrases of its own, so
+    editing this file has to invalidate the cache as surely as editing a
+    skill does. Measured the same day: 3.8ms against 7.7ms for the walk it
+    replaces, because 26 small reads beat stat-ing every file under them."""
+    h = hashlib.sha256()
+    h.update(("v%d\n" % CACHE_VERSION).encode("utf-8"))
+    h.update(repr(sorted((k, sorted(v)) for k, v in SUPPLEMENT.items()))
+             .encode("utf-8"))
+    for name, head in heads:
+        h.update(name.encode("utf-8"))
+        h.update(b"\0")
+        h.update(head.encode("utf-8", "replace"))
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def build_index(heads=None):
+    idx = {}
+    if heads is None:
+        heads = read_heads()
+    for name, head in heads:
         d = re.search(r"^description:\s*(.+?)(?:\n[a-z_]+:|\n---)", head,
                       re.S | re.M)
         phrases = parse_triggers(d.group(1) if d else "")
@@ -333,17 +382,18 @@ def build_index():
 
 
 def load_index():
-    stamp = newest(INSTALLED)
+    heads = read_heads()
+    key = index_key(heads)
     try:
         c = json.loads(io.open(CACHE, encoding="utf-8").read())
-        if abs(float(c.get("stamp", -1)) - stamp) < 0.5 and c.get("index"):
+        if c.get("key") == key and c.get("index"):
             return c["index"]
     except Exception:
         pass
-    idx = build_index()
+    idx = build_index(heads)
     try:
         io.open(CACHE, "w", encoding="utf-8").write(
-            json.dumps({"stamp": stamp, "index": idx,
+            json.dumps({"key": key, "index": idx,
                         "built": time.strftime("%Y-%m-%d %H:%M:%S")}))
     except OSError:
         pass

@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "displayName": "AI web dev system",
   "description": "Builds and checks client websites so the work is proved rather than claimed, and remembers the project between sessions. A router that turns 'build me a site' into a ten step chain with a named proof file for every step, a Stop gate that refuses a reply saying something is done when nothing in that turn checked it, a recorder that writes each turn into the project's own context file so a new session on any account starts knowing what happened, and 25 skills that measure the page instead of describing it: responsive and performance at six real widths, accessibility, SEO and schema, security and data exposure, forms that actually deliver a lead, migration parity against the old site, and an originality check so copy a model wrote is not already on someone else's site. The browser work drives the Chrome or Edge already installed on the machine, so there is nothing to install and nothing to download.",
+  "license": "MIT",
   "author": {
     "name": "sourav1210singh",
     "url": "https://github.com/sourav1210singh/ai-web-dev-system"

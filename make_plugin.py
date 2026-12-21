@@ -46,7 +46,7 @@ TREES = ["skills", "agents", "templates", "context-system", "commands",
          "hooks", ".claude-plugin"]
 
 # Files at the top of the repo that go in.
-FILES = ["README.md", "INSTALL.md", "install.py", "installtest.py",
+FILES = ["README.md", "INSTALL.md", "LICENSE", "install.py", "installtest.py",
          "runtests.py", "runteststest.py", "leakcheck.py", "leakchecktest.py",
          "make_plugin.py"]
 

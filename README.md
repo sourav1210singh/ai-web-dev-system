@@ -451,3 +451,10 @@ either has gone stale, and `--fix-readme` writes the new total in. The counts
 here were wrong for weeks because re-deriving them meant writing a shell loop
 by hand, and a number nobody can re-derive in one command is a number nobody
 re-derives.
+
+## Licence
+
+MIT. Use it, change it, ship it in your own work, commercial or not. The only
+condition is that the copyright line and the licence text travel with it, and
+there is no warranty: if it breaks a client's site, that is on whoever ran it.
+The full text is in [LICENSE](LICENSE).

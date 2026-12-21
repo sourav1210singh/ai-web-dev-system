@@ -1,6 +1,6 @@
 ---
 name: web-build-standards
-description: The house defaults for every website built or changed here. Smooth scroll with Lenis, motion instead of a flat page, the small-phone overflow fixes, hero that fits the screen, no AI-tell punctuation or styling, SEO basics at build time, and forms that actually submit. Ships a scaffold that already meets all of it and is tested against the SEO, accessibility and security passes. Carries the security rules an AI builder gets wrong by default, row level security on every table, authorisation on the server rather than in the page, only the columns the page renders, no secret key in the browser, edge functions that check the caller, and nothing user-supplied rendered as markup or built into a query, plus the prompt to send with a new build and the two-phase audit prompt for a site that was already built this way. A prompt to the builder works; a prompt on the page does not, and a prompt is a claim until exposure.js measures it. Apply these without being asked on any new site, page, section or redesign, in Lovable, WordPress, Webflow, Next or plain HTML. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", or any request that produces front-end output.
+description: The house defaults for every website built or changed here. Smooth scroll with Lenis, motion instead of a flat page, the small-phone overflow fixes, hero that fits the screen, footers that are built rather than dropped in, no AI-tell punctuation or styling, SEO basics at build time, and forms that actually submit. Ships a scaffold that already meets all of it and is tested against the SEO, accessibility and security passes. Carries the security rules an AI builder gets wrong by default, row level security on every table, authorisation on the server rather than in the page, only the columns the page renders, no secret key in the browser, edge functions that check the caller, and nothing user-supplied rendered as markup or built into a query, plus the prompt to send with a new build and the two-phase audit prompt for a site that was already built this way. A prompt to the builder works; a prompt on the page does not, and a prompt is a claim until exposure.js measures it. Apply these without being asked on any new site, page, section or redesign, in Lovable, WordPress, Webflow, Next or plain HTML. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "footer", "footer banao", "footer design", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", or any request that produces front-end output.
 ---
 
 # House build standards
@@ -139,6 +139,59 @@ example *"scroll karne pe pill shape me ho jaye, centre me ho jaye"*: full-width
 and flush at the top, then on scroll it pulls into a centred rounded pill with a
 max width and a blurred background. Transition the width, radius, padding and
 background, not `position`.
+
+**The footer is the last thing anyone sees, so it gets built, not dropped in.**
+Six footers worth copying, every number below measured on 21 December 2026 at
+1440x900 with the system's own browser, not read off a screenshot.
+
+| Pattern | Measured on | What it actually is |
+|---|---|---|
+| Frosted glass | deltacafes.com/en | A panel with `backdrop-filter: blur(12px)`, background `rgba(20, 14, 7, 0.4)` and `border-radius: 8px`, 1397px wide in a 1440px window, laid over a `position: sticky` panel that is exactly 100vh and holds the photograph. |
+| Stretching letters | normalisboring.es | The name at display size, glyphs stretched vertically and deliberately cropped by the viewport. Each character is its own element with its own transform. The footer section is 1396px tall. |
+| Background reveal | zenarate.com | The closing CTA section is `position: sticky` and exactly 100vh, so it stays put while the footer rises over it. |
+| Parallax | zenarate.com | Inside that pinned section the image carries its own translate, 32px on the section against 5px on the image, so it drifts slower than the page. |
+| Staircase | auar.io | The closing line is split into one span per word, and the footer takes an `inview` class when it enters, so the words rise in sequence instead of together. |
+| Hover photos | agencyhabitat.com | Every letter of the wordmark is a slot with a clip path and a hidden image. Hovering a letter swaps it for a photograph of the same width. Confirmed by hovering one and looking at the result. |
+
+**How each is built.**
+
+- *Frosted glass.* One element, not three: `backdrop-filter: blur(12px)` plus a
+  tinted background around 40 percent opacity. Without the tint the text fails
+  contrast the moment the photo behind it is light. Give the panel a radius and
+  inset it 20-24px so the sharp photograph still shows along the edges, which is
+  what makes it read as glass rather than as a grey box.
+- *Stretching letters.* `font-size: clamp(5rem, 22vw, 20rem)` with
+  `line-height: 0.8`, and `transform: scaleY()` only if the typeface has no
+  width axis. Crop with `overflow: clip` on the footer itself, never on `body`.
+- *Background reveal.* The panel is `position: sticky; top: 0; height: 100vh`
+  and the footer that follows it has a higher `z-index` and an opaque
+  background. No scroll listener, no library.
+- *Parallax.* Move the inner image by a fraction of the scroll, 0.1 to 0.2, with
+  `transform: translate3d`. Anything larger reads as a bug on a laptop trackpad.
+- *Staircase.* Split per word, not per character, for a sentence; per character
+  only for a single word. Reveal with an IntersectionObserver that adds one
+  class, and stagger with `transition-delay: calc(var(--i) * 60ms)`.
+- *Hover photos.* The letter is a mask, the photo sits behind it, and the slot
+  keeps the letter's width so nothing reflows on hover. Preload the images or
+  the first hover shows an empty hole.
+
+**The rules none of these override.**
+
+- A footer is navigation before it is a poster. Every link is real text in the
+  DOM, reachable by keyboard and readable by a crawler. A phone number, an
+  address or an email inside an image or an SVG path does not count as present.
+- Wrap all of it in `@media (prefers-reduced-motion: no-preference)`. A pinned
+  panel and a parallax drift are exactly what that setting exists for.
+- None of these ship to a phone unchanged. Hover photos have no hover, a 100vh
+  pinned panel eats a small screen, and display letters overflow. Build the
+  plain stacked footer first and add the effect at the breakpoint where it fits.
+- `backdrop-filter` is expensive. One blurred element, not a blurred element per
+  column, and never blur something that is 100vh and moving.
+- The legal row is the one that ends up on top of a photograph. Measure its
+  contrast, 4.5:1, rather than trusting it.
+- Check it the way the rest of this file is checked: `rqa.js` at 390 and 1440,
+  then open the pictures and look at them. Then tab into the footer and confirm
+  every link takes visible focus.
 
 ---
 

@@ -416,6 +416,16 @@ def main():
     ok("a whole job plus a login keeps the rule whole, not cut by the budget",
        "build-route has the handover in full" in ctx, repr(ctx[-140:]))
 
+    # A footer is a page's last impression and it kept being dropped in as an
+    # afterthought. The six patterns are measured in web-build-standards, so a
+    # footer request has to reach that skill rather than be invented on the spot.
+    rc, ctx, err = run("is page ka footer banao")
+    ok("a footer request reaches the build standards",
+       "web-build-standards" in ctx, repr(ctx[:120]))
+    rc, ctx, err = run("footer design thoda better kar do")
+    ok("so does asking for a better footer design",
+       "web-build-standards" in ctx, repr(ctx[:120]))
+
     print("%d/%d checks passed" % (sum(RESULTS), len(RESULTS)))
     sys.exit(0 if all(RESULTS) else 1)
 

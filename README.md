@@ -316,12 +316,13 @@ chain for it, with the file that proves each step. For a build:
 | 2 | `study-reference` | a reference measured into numbers, not guessed at |
 | 3 | `web-build-standards` | `scaffold.py` output, house defaults already met |
 | 4 | `copy-standards` | the words, checked for AI tells and empty sentences |
-| 5 | `seo-complete`, `launch-files` | title, JSON-LD, sitemap, `favicon.ico`, `robots.txt`, `og:image` |
-| 6 | `responsive-qa` | `qa/rqa.json` and its screenshots, opened and looked at |
-| 7 | `security-pass` | `qa/security.json` and `qa/exposure.json` |
-| 8 | `production-ready` | `qa/ready.json` where there is source to read: the tier, and only what that tier needs |
-| 9 | `forms-and-leads` | one real test submission that arrived |
-| 10 | `fix-job --type build` | the gate, which refuses to close on a blocker |
+| 5 | `copy-standards`, `origin.py` | `qa/origin.json`, showing nothing we wrote is already on another site |
+| 6 | `seo-complete`, `launch-files` | title, JSON-LD, sitemap, `favicon.ico`, `robots.txt`, `og:image` |
+| 7 | `responsive-qa` | `qa/rqa.json` and its screenshots, opened and looked at |
+| 8 | `security-pass` | `qa/security.json` and `qa/exposure.json` |
+| 9 | `production-ready` | `qa/ready.json` where there is source to read: the tier, and only what that tier needs |
+| 10 | `forms-and-leads` | one real test submission that arrived |
+| 11 | `fix-job --type build` | the gate, which refuses to close on a blocker |
 
 **A step whose named file does not exist is not done.** That line is the only
 one doing real work: it turns "I ran the check" into something on disk that a
@@ -431,6 +432,24 @@ python install.py --gate off     # and --gate on
 The hook is the floor, not the standard. It can only see that *something* was
 checked. Whether the right thing was checked is still a judgement, and that is
 what the skill is for.
+
+### Does the plugin change the answer
+
+The suites above prove the tools. They say nothing about whether Claude does
+better work with the plugin than without it, which is a different question.
+`evals/` asks it: three requests, each run with the plugin and without, scored
+by the same graders. One asks for a client reply about a form nobody tested, one
+for a landing page with no design direction, and one arrives with a long
+production list and two real faults in the code.
+
+```
+claude plugin eval . --allow-tools Write Edit
+```
+
+It needs Claude Code signed in on the command line, and it spends plan usage.
+**It has been loaded and not yet run to a score**, so there is no figure here to
+quote. On Windows a run cannot use a shell, so it measures what the skills teach
+and not what the measuring tools find.
 
 ## Status
 

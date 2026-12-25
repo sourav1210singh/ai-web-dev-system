@@ -43,7 +43,7 @@ DEFAULT_OUT = os.path.join(os.path.dirname(HERE), "ai-web-dev-system.plugin")
 # to be copied into place, so there is one copy of each and no step that can
 # be forgotten.
 TREES = ["skills", "agents", "templates", "context-system", "commands",
-         "hooks", ".claude-plugin"]
+         "hooks", "evals", ".claude-plugin"]
 
 # Files at the top of the repo that go in.
 FILES = ["README.md", "INSTALL.md", "LICENSE", "install.py", "installtest.py",
@@ -136,6 +136,16 @@ def stage(into):
     return into
 
 
+def claimed_skills(root):
+    """Every "N skills" in the two manifests. The README's count is checked by
+    runtests.py; these two were not, and said 25 for a day after the 26th."""
+    out = []
+    for f in ("plugin.json", "marketplace.json"):
+        t = io.open(os.path.join(root, ".claude-plugin", f), encoding="utf-8").read()
+        out += [int(n) for n in re.findall(r"(\d+) skills\b", t)]
+    return out
+
+
 def every_file(root):
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
@@ -220,6 +230,9 @@ def validate(root):
     ok("every skill folder has its SKILL.md", not no_md, ", ".join(no_md))
     ok("the skills are all here", len(names) - len(NOT_A_SKILL) >= 26,
        "%d skill folders" % (len(names) - len(NOT_A_SKILL)))
+    said = claimed_skills(root)
+    ok("the manifests say how many skills there really are",
+       said and set(said) == {len(names) - len(NOT_A_SKILL)}, said)
 
     # Every tool that opens a page has to reach the engine, and the engine has
     # to be reachable from where it sits. A relative require that resolves in

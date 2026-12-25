@@ -43,7 +43,7 @@ cleanly and does nothing looks exactly the same as one that works.
 
 > client ke liye nayi website banao
 
-Before the reply starts you should see a ten step chain, each step with the
+Before the reply starts you should see an eleven step chain, each step with the
 proof file it has to leave on disk, ending at the gate. If nothing appears,
 the hooks are not running: see *Python* below.
 
@@ -94,6 +94,7 @@ you do not want it in the repository.
 - **the context system**: the per-project memory above
 - **the test suites**: every tool here is proved by its own suite, and
   `python runtests.py` runs all of them, from inside the plugin folder
+- **three evals** in `evals/`, which compare Claude with and without the plugin
 
 ## Browsers and logins
 

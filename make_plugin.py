@@ -313,7 +313,11 @@ def write_zip(root, out):
     tmp = out + ".part"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         for full, rel in sorted(every_file(root), key=lambda x: x[1]):
-            z.write(full, rel)
+            # Asked again here because the checks run a real hook inside the
+            # staged tree, and that hook leaves its cache behind after the
+            # "nothing leaked in" check has already looked.
+            if not skip(full):
+                z.write(full, rel)
     if os.path.exists(out):
         os.remove(out)
     os.rename(tmp, out)
@@ -351,6 +355,11 @@ def main():
         return 0
 
     out = write_zip(staging, os.path.abspath(a.out))
+    with zipfile.ZipFile(out) as z:
+        left = [n for n in z.namelist() if skip(n)]
+    if left:
+        print("FAIL the finished archive carries state: %s" % ", ".join(left))
+        return 1
     print("\n%s  (%.0f KB)" % (out, os.path.getsize(out) / 1024.0))
     if not keep:
         shutil.rmtree(staging, ignore_errors=True)

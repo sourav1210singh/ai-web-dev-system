@@ -204,6 +204,162 @@ function readTokens() {
   };
 }
 
+// ------------------------------------------------------------- in-page: tells
+/**
+ * The signals that make a page read as a model's default, counted.
+ *
+ * One of these on its own is a design choice. Several together are the page a
+ * model produces when nobody chose anything, so this only counts and look.js
+ * decides. The list was checked against two published audits (credited in
+ * web-build-standards section 3), and only what a browser can measure without
+ * an opinion is here.
+ */
+function readTells() {
+  const visible = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  const words = (el) => (el.textContent || "").replace(/\s+/g, " ").trim();
+  const cvs = document.createElement("canvas");
+  cvs.width = cvs.height = 1;
+  const cx = cvs.getContext("2d", { willReadFrequently: true });
+  const rgba = (c) => {
+    cx.clearRect(0, 0, 1, 1);
+    cx.fillStyle = "#000000";
+    cx.fillStyle = c;
+    cx.fillRect(0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+  const hex = (c) => "#" + rgba(c).slice(0, 3)
+    .map((n) => n.toString(16).padStart(2, "0")).join("");
+
+  // Tailwind's own indigo, violet and purple at 500 to 700, v3 hex and v4
+  // oklch. An exact match is a colour nobody mixed. A client whose brand is
+  // violet has their own violet, so matching the swatch and not the hue is
+  // what keeps this off them.
+  const stock = new Set(["#6366f1", "#4f46e5", "#4338ca", "#8b5cf6", "#7c3aed",
+    "#6d28d9", "#a855f7", "#9333ea", "#7e22ce"].concat([
+    "oklch(0.585 0.233 277.117)", "oklch(0.511 0.262 276.966)",
+    "oklch(0.457 0.24 277.023)", "oklch(0.606 0.25 292.717)",
+    "oklch(0.541 0.281 293.009)", "oklch(0.491 0.27 292.581)",
+    "oklch(0.627 0.265 303.9)", "oklch(0.558 0.288 302.321)",
+    "oklch(0.496 0.265 301.924)"].map(hex)));
+
+  const all = Array.from(document.querySelectorAll("body *")).filter(visible);
+  const out = { gradientText: [], stockAccent: [], glows: [], eyebrows: [],
+    headings: 0, iconRows: [], emoji: [], centredHero: false };
+  const isEmoji = /^\p{Extended_Pictographic}/u;
+
+  for (const el of all) {
+    const cs = getComputedStyle(el);
+    const clip = cs.webkitBackgroundClip || cs.backgroundClip || "";
+    if (/text/.test(clip) && /gradient/.test(cs.backgroundImage) && words(el)) {
+      out.gradientText.push(words(el).slice(0, 50));
+    }
+    if (el.matches("button, a, [role=button], input[type=submit]") &&
+        !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(cs.backgroundColor)) {
+      const h = hex(cs.backgroundColor);
+      if (stock.has(h)) out.stockAccent.push(h + " " + words(el).slice(0, 30));
+    }
+    // A glow is a coloured shadow that is not cast in any direction. A shadow
+    // with an offset is a lift, and a zero-offset ring with no blur is focus.
+    for (const m of (cs.boxShadow || "").matchAll(
+      /((?:rgba?|oklch|oklab|lab|color)\([^)]*\)) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px[^,]*/g)) {
+      if (/inset/.test(m[0])) continue;
+      const [r, g, b, a] = rgba(m[1]);
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 60 && a >= 0.15 &&
+          Math.abs(+m[2]) <= 2 && Math.abs(+m[3]) <= 2 && +m[4] >= 16) {
+        out.glows.push(m[0].slice(0, 60));
+        break;
+      }
+    }
+    if (el.children.length === 0 && isEmoji.test(words(el)) &&
+        !/^[\u00a9\u00ae\u2122\d#*]/.test(words(el)) && !el.closest("footer")) {
+      out.emoji.push(words(el).slice(0, 30));
+    }
+  }
+
+  // the small label above a heading, as tracked capitals or as a pill
+  const heads = all.filter((el) => /^H[12]$/.test(el.tagName) && words(el));
+  out.headings = heads.length;
+  for (const h of heads) {
+    let p = h.previousElementSibling;
+    if (!p && h.parentElement) p = h.parentElement.previousElementSibling;
+    if (!p || !visible(p) || p.closest("nav, header") ||
+        p.querySelector("h1,h2,h3,h4,img,p + p") ||
+        p.matches("a, time, nav, label, h1, h2, h3, h4")) continue;
+    const text = words(p);
+    if (!text || text.length > 45) continue;
+    const gap = h.getBoundingClientRect().top - p.getBoundingClientRect().bottom;
+    if (gap < -4 || gap > 64) continue;
+    const leaf = [p].concat(Array.from(p.querySelectorAll("*")))
+      .find((x) => Array.from(x.childNodes).some(
+        (n) => n.nodeType === 3 && n.textContent.trim())) || p;
+    const cs = getComputedStyle(leaf);
+    if (parseFloat(cs.fontSize) > 16) continue;
+    const letters = text.replace(/[^A-Za-z]/g, "");
+    const caps = cs.textTransform === "uppercase" ||
+      (letters.length > 2 && letters === letters.toUpperCase());
+    const tracked = parseFloat(cs.letterSpacing) > 0.3;
+    const pill = [p, leaf].some((x) => {
+      const c = getComputedStyle(x), r = x.getBoundingClientRect();
+      return parseFloat(c.borderTopLeftRadius) >= r.height / 2 - 1 &&
+        r.height < 48 && (c.borderTopWidth !== "0px" ||
+          rgba(c.backgroundColor)[3] > 0);
+    });
+    if ((caps && tracked) || pill) out.eyebrows.push(text.slice(0, 45));
+  }
+
+  // three or more equal cards in a row, each a small icon over a title
+  const iconOver = (card) => {
+    const title = Array.from(card.querySelectorAll("h2,h3,h4,h5,strong"))
+      .find(visible);
+    if (!title || !card.querySelector("p")) return false;
+    const top = title.getBoundingClientRect().top;
+    return Array.from(card.querySelectorAll("svg, img, i, span, div"))
+      .some((x) => {
+        if (!visible(x) || x.contains(title) || title.contains(x)) return false;
+        const r = x.getBoundingClientRect();
+        if (r.width > 72 || r.height > 72 || r.width < 12 ||
+            r.bottom > top + 4) return false;
+        return /^(svg|img|i)$/i.test(x.tagName) || isEmoji.test(words(x));
+      });
+  };
+  for (const row of all) {
+    const kids = Array.from(row.children).filter(visible);
+    if (kids.length < 3) continue;
+    const box = kids.map((k) => k.getBoundingClientRect());
+    const same = kids.filter((k, i) => Math.abs(box[i].top - box[0].top) < 4 &&
+      Math.abs(box[i].width - box[0].width) < 4 && box[i].width > 140);
+    if (same.length >= 3 && same.every(iconOver)) out.iconRows.push(same.length);
+  }
+
+  // everything in the first screen on one centre line
+  const h1 = heads.find((h) => h.tagName === "H1");
+  if (h1 && h1.getBoundingClientRect().top + window.scrollY < window.innerHeight) {
+    const mid = window.innerWidth / 2;
+    const near = (el) => {
+      const r = el.getBoundingClientRect();
+      return Math.abs((r.left + r.right) / 2 - mid) < 24;
+    };
+    const after = (sel) => all.find((el) => el.matches(sel) && words(el) &&
+      h1.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const lede = after("p");
+    const cta = after("a, button");
+    const ctaRow = cta && cta.parentElement;
+    out.centredHero = getComputedStyle(h1).textAlign === "center" && near(h1) &&
+      !!lede && getComputedStyle(lede).textAlign === "center" && near(lede) &&
+      !!cta && (near(cta) || near(ctaRow));
+  }
+  for (const k of ["gradientText", "stockAccent", "glows", "eyebrows", "emoji"]) {
+    out[k] = { count: out[k].length, examples: Array.from(new Set(out[k])).slice(0, 5) };
+  }
+  return out;
+}
+
 // ------------------------------------------------------------ in-page: motion
 function readMotion() {
   const tally = (map, k) => { if (k) map[k] = (map[k] || 0) + 1; };
@@ -488,6 +644,7 @@ async function studyWidth(ctx, url, w, outDir, fullPage) {
 
   const before = await page.evaluate(markBelowFold);
   const tokens = await page.evaluate(readTokens);
+  tokens.tells = await page.evaluate(readTells);
   const motion = await page.evaluate(readMotion);
   const hoverBefore = await page.evaluate(readHover);
 
@@ -610,6 +767,21 @@ function buildReport(url, views, reduced) {
         `section markup and what was measured is layout wrappers. Read the ` +
         `rhythm off the screenshot instead, and take the section padding from ` +
         `the Space figures above.`);
+    }
+    if (t.tells) {
+      const g = t.tells;
+      const say = (k, label) => L.push(`- ${label}: ${g[k].count}` +
+        (g[k].examples.length ? ` (${g[k].examples.map((x) => `"${x}"`).join(", ")})` : ""));
+      L.push(``, `### Default-look signals`, ``,
+        `Counted, not judged. \`look.js\` judges them, and only several together`,
+        `mean anything.`, ``);
+      say("gradientText", "Gradient-filled text");
+      say("stockAccent", "Buttons in an untouched framework violet");
+      say("glows", "Coloured glows");
+      say("eyebrows", `Small label above a heading, out of ${g.headings} headings`);
+      say("emoji", "Text starting with an emoji");
+      L.push(`- Rows of equal icon cards: ${g.iconRows.length}`,
+        `- First screen all on one centre line: ${g.centredHero ? "yes" : "no"}`);
     }
     L.push(``, `### Motion`, ``);
     L.push(`**Transitions** (property | duration | easing | delay)`, ``);

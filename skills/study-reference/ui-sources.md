@@ -88,6 +88,22 @@ Read from each project's own `LICENSE` file on 24 Nov 2026, not from a badge.
 - **Cruip** templates: GitHub reports **no licence** on their open template
   repository, so check the licence of the specific template before shipping it.
 
+### Five that get recommended together, opened on 25 December 2026
+
+These went round as "the five plugins for Claude design". Each repository was
+read. All five are real, and only parts of them suit client sites.
+
+| Source | Licence | What it really is | Use it here |
+|---|---|---|---|
+| [Astryx](https://github.com/meta/astryx) | MIT | Meta's design system: 150+ accessible React components, seven themes. In beta, needs React 19 or later | For a dashboard or a portal. Not for a marketing site, where every page would look like the same internal tool |
+| [Hallmark](https://github.com/Nutlope/hallmark) | MIT | A design skill: fifty themes and a long list of checks, some run in a browser | Its checks were read and the measurable ones are in `look.js`. Do not run it beside these skills: it refuses things they allow, and two judges give two answers |
+| [Unslop](https://github.com/heydamir/unslop) | CC BY 4.0, credit required | An audit list and a nine-pass redesign order | The order is in `web-build-standards` section 3, credited |
+| [Hairline](https://github.com/lucasmarkes/hairline) | MIT | 33 interactive line figures, and ten rules for drawing one | When a page has to explain how a thing works |
+| [21st](https://github.com/21st-dev/claude-code-plugin) | Apache 2.0 for the plugin | A hosted search over 12,000+ components, sections and themes. **Needs a sign-in.** Search is free, fetching code has a daily limit on the free plan | For SaaS and app screens. It sends 21st your search words and any file you ask it to check, so no client file goes to it without asking |
+
+The licence in that table covers the tool. A component fetched through 21st has
+its own author, so read that component's licence before it ships.
+
 ## 4. Template marketplaces, for a starting structure
 
 `framer.com/marketplace/templates` (free and paid), `webflow.com/templates`

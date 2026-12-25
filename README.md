@@ -5,7 +5,7 @@ with a system that carries what every project already knows, checks its own
 work before it claims anything, and refuses to ship the things that make a site
 look AI-made.
 
-This repository is that system: 25 skills, one agent, five hooks and 32 tools,
+This repository is that system: 26 skills, one agent, five hooks and 33 tools,
 all built out of real client work and the mistakes it produced.
 
 ---
@@ -101,6 +101,7 @@ literal in the file to find.
 | `migration-parity` | Everything on the client's old page has to exist on the page replacing it. Compares headings, body text, phone numbers, email addresses, forms, images, alt text and links, one by one, and refuses to pass a page it could not actually read. |
 | `study-reference` | Reads a reference page's real numbers instead of an impression of them: type scale, colour, spacing, section rhythm, every transition and animation with its duration and easing, what changes on hover, what animates in on scroll and how far it travels, and whether any of it is switched off for reduced motion. Declines the cookie dialog first, twice, because the first run of it measured five pages and photographed five consent walls |
 | `security-pass` | Whether a site is safe to put live, measured: transport headers, TLS, mixed content, cookie flags, published source maps, and a secret key shipped into the browser bundle, with the Supabase key types told apart so the public ones are not reported. Separately, what somebody with no login can read out of it, and therefore what an AI handed the link can read out of it. |
+| `production-ready` | What happens behind the page when it is busy, slow or broken, and only as much of it as this site needs. Works out from the source whether it is a brochure site, a site that takes leads or an app, then says which of the usual 32 readiness items apply, which the host already does, and which to leave out. |
 | `ai-image-direction` | Photography that reads as real: the phrases to always include, the negative prompt, and the list of images never to generate at all. |
 
 ### Routes
@@ -178,7 +179,8 @@ impressions. `scaffold.py` is the exception: it builds.
 | `rollback.py` | Is there a way back from this launch, and has anyone checked. Builds the plan from what recon already knows, then checks the plan is real rather than written |
 | `watchrun.py` | Runs every open watch job and records when it last ran, because nothing here ran by itself. Prints the schedule command rather than registering it, since system configuration is the user's. `--status` is a finding, not a note: it is MAJOR and non-zero when the run is stale **and when nothing is being watched at all**, because an empty schedule reports exactly what a full one that found nothing reports |
 | `scaffold.py` | A site skeleton that already passes this system's own gates, tested by serving it and running the real SEO, accessibility and security passes against it |
-| `look.js` | Judges a page we built against the house look rules, which were stated in numbers and measured on nothing until now: font sizes in play, shadow tiers, spacing off its base unit, whether one thing is allowed to shout, a purple to blue wash by hue rather than by name, and whether anything reveals on scroll or responds to hover. Every finding quotes the rule it came from. It reads fluid type as fluid type rather than as drift, and a clean run says plainly that this is not the same as the page being good |
+| `ready.py` | Reads a project's source, works out which tier it is, and names the file and line for ten faults nobody sees from outside: a webhook that believes anybody, a payment a retry repeats, a public endpoint with no limit, a read per item, a list with no end. Never runs the project, opens a `.env` or prints a value |
+| `look.js` | Judges a page we built against the house look rules, which were stated in numbers and measured on nothing until now: font sizes in play, shadow tiers, spacing off its base unit, whether one thing is allowed to shout, the seven signals of the page a model writes when nobody chose anything, major only when three arrive together, a purple to blue wash by hue rather than by name, and whether anything reveals on scroll or responds to hover. Every finding quotes the rule it came from. It reads fluid type as fluid type rather than as drift, and a clean run says plainly that this is not the same as the page being good |
 | `install.py` | Set the whole system up on a machine: skills, agents, the context system and the hooks, every file checksum verified and every path resolved from where the files are |
 | `leakcheck.py` | Reads the client names off the machine and refuses to let any of them into this repository |
 | `make_plugin.py` | Builds the whole system into a Claude Code plugin and refuses to ship a broken one: every hook command has to point at a file that is really in the archive, every tool that opens a page has to be able to reach the engine from where it sits, and no log, cache or machine-local leftover gets in |
@@ -317,8 +319,9 @@ chain for it, with the file that proves each step. For a build:
 | 5 | `seo-complete`, `launch-files` | title, JSON-LD, sitemap, `favicon.ico`, `robots.txt`, `og:image` |
 | 6 | `responsive-qa` | `qa/rqa.json` and its screenshots, opened and looked at |
 | 7 | `security-pass` | `qa/security.json` and `qa/exposure.json` |
-| 8 | `forms-and-leads` | one real test submission that arrived |
-| 9 | `fix-job --type build` | the gate, which refuses to close on a blocker |
+| 8 | `production-ready` | `qa/ready.json` where there is source to read: the tier, and only what that tier needs |
+| 9 | `forms-and-leads` | one real test submission that arrived |
+| 10 | `fix-job --type build` | the gate, which refuses to close on a blocker |
 
 **A step whose named file does not exist is not done.** That line is the only
 one doing real work: it turns "I ran the check" into something on disk that a
@@ -353,7 +356,7 @@ if it prints `N/N checks passed`, so a suite that stops printing stops counting
 and the README figure it validates goes out of step.
 
 **A number nothing re-derives drifts.** This file carried "83 cases" when there
-were 89, and "25 skills" when the tables listed 24. Both are now computed from
+were 89, and a skill count one higher than its own tables listed. Both are now computed from
 disk on every run. Do not add a hand-kept count.
 
 **A check that passes on an empty set has not checked anything.** `all([])` is
@@ -431,12 +434,12 @@ what the skill is for.
 
 ## Status
 
-In daily use: 25 skills, one agent, 32 tools and five hooks. The hooks are
+In daily use: 26 skills, one agent, 33 tools and five hooks. The hooks are
 session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,915 checks across 37 test suites, all passing**, plus a full-file verifier
+**1,985 checks across 38 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

@@ -218,7 +218,7 @@ def validate(root):
     no_md = [n for n in names if n not in NOT_A_SKILL
              and not os.path.isfile(os.path.join(skills_dir, n, "SKILL.md"))]
     ok("every skill folder has its SKILL.md", not no_md, ", ".join(no_md))
-    ok("the skills are all here", len(names) - len(NOT_A_SKILL) >= 25,
+    ok("the skills are all here", len(names) - len(NOT_A_SKILL) >= 26,
        "%d skill folders" % (len(names) - len(NOT_A_SKILL)))
 
     # Every tool that opens a page has to reach the engine, and the engine has

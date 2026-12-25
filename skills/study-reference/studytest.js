@@ -8,7 +8,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
+const { execFile } = require("child_process");
 
 const HERE = __dirname;
 const results = [];
@@ -18,19 +18,46 @@ function ok(name, cond, extra) {
   console.log(`${cond ? "PASS " : "FAIL "} ${name}${extra ? "  [" + extra + "]" : ""}`);
 }
 
-const out = fs.mkdtempSync(path.join(os.tmpdir(), "study-"));
-const url = "file:///" + path.join(HERE, "fixture.html").replace(/\\/g, "/");
-
-let spec = "";
-let code = 0;
-try {
-  execFileSync(process.execPath,
-    [path.join(HERE, "study.js"), url, "--out", out, "--widths", "1440"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 180000 });
-} catch (e) {
-  code = e.status == null ? -1 : e.status;
+// Five studies, each its own browser and its own folder, so they share nothing
+// and run together, three at a time. One after another this suite was the
+// slowest in the folder, and a slow suite is the one that gets skipped.
+const JOBS = {
+  main: "fixture.html", declined: "fixture-consent.html",
+  hidden: "fixture-consent.html?accept", dflt: "fixture-default.html",
+  designed: "fixture-default.html?designed",
+};
+function study(page) {
+  const [file, query] = page.split("?");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "study-"));
+  const u = "file:///" + path.join(HERE, file).replace(/\\/g, "/") +
+    (query ? "?" + query : "");
+  return new Promise((done) => execFile(process.execPath,
+    [path.join(HERE, "study.js"), u, "--out", dir, "--widths", "1440"],
+    { encoding: "utf8", timeout: 180000, maxBuffer: 1 << 26 }, (err, so, se) => {
+      const read = (f) => {
+        try { return fs.readFileSync(path.join(dir, f), "utf8"); }
+        catch (e) { return ""; }
+      };
+      let json = {};
+      try { json = JSON.parse(read("spec.json")); } catch (e) { /* below */ }
+      const r = { code: err ? err.code : 0, stderr: se, spec: read("spec.md"),
+        json, shot: fs.existsSync(path.join(dir, "study-1440.png")) };
+      fs.rmSync(dir, { recursive: true, force: true });
+      done(r);
+    }));
 }
-try { spec = fs.readFileSync(path.join(out, "spec.md"), "utf8"); } catch (e) {}
+
+(async () => {
+const R = {};
+const queue = Object.entries(JOBS);
+await Promise.all([1, 2, 3].map(async () => {
+  while (queue.length) {
+    const [k, page] = queue.shift();
+    R[k] = await study(page);
+    if (!R[k].spec) console.log(`${k}: no spec, exit ${R[k].code} ${R[k].stderr.slice(-300)}`);
+  }
+}));
+const { spec, code, json } = R.main;
 
 ok("it ran and wrote a spec", spec.length > 500, `${spec.length} chars, exit ${code}`);
 
@@ -98,33 +125,17 @@ ok("says the numbers are not a substitute for looking",
   /Look at the screenshots/.test(spec));
 ok("warns about font licensing", /licensed separately/.test(spec));
 ok("a screenshot was actually written",
-  fs.existsSync(path.join(out, "study-1440.png")));
+  R.main.shot);
 // the scroll probe ends at the footer; the screenshot must not
-let json = {};
-try { json = JSON.parse(fs.readFileSync(path.join(out, "spec.json"), "utf8")); } catch (e) {}
 ok("the screenshot is taken from the top of the page",
   json.views && json.views[0] && json.views[0].shotScrollY === 0,
   json.views && json.views[0] ? "scrollY " + json.views[0].shotScrollY : "no json");
-
-fs.rmSync(out, { recursive: true, force: true });
 
 // --- the consent wall ------------------------------------------------------
 // A spec measured from behind a cookie dialog is a spec of the dialog. This
 // fixture puts one up a second and a half after load, which is what a real
 // consent script does, and the screenshot is taken long after that.
-function studyOnce(suffix) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "study-consent-"));
-  const u = "file:///" + path.join(HERE, "fixture-consent.html").replace(/\\/g, "/") + suffix;
-  try {
-    execFileSync(process.execPath,
-      [path.join(HERE, "study.js"), u, "--out", dir, "--widths", "1440"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 180000 });
-  } catch (e) { /* the assertions below report it */ }
-  const f = path.join(dir, "spec.md");
-  return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
-}
-
-const declined = studyOnce("");
+const declined = R.declined.spec;
 ok("a late cookie dialog is declined before the page is measured",
    /Cookie dialog: declined \("Reject all"\)/.test(declined),
    (declined.match(/- Cookie dialog:.*/) || ["no line"])[0].slice(0, 70));
@@ -132,13 +143,52 @@ ok("and the page behind it is what got measured",
    /The page behind the wall/.test(declined) || /48px/.test(declined),
    declined ? "spec written" : "no spec");
 
-const hidden = studyOnce("?accept");
+const hidden = R.hidden.spec;
 ok("a dialog offering only Accept is removed, never accepted",
    /Cookie dialog: no reachable refuse button/.test(hidden),
    (hidden.match(/- Cookie dialog:.*/) || ["no line"])[0].slice(0, 70));
 ok("and the spec says plainly that nothing was accepted",
    /Nothing was accepted/.test(hidden), hidden ? "spec written" : "no spec");
 
+// --- the default look ------------------------------------------------------
+// One page carrying every signal a known number of times, and the same content
+// with a decision behind it. The second half matters more: its button is a
+// violet of its own and carries a lifted violet shadow, so a check that reads
+// hue instead of the exact stock swatch fails here.
+const tellsOf = (r) => {
+  const view = (r.json.views || [])[0];
+  return { view, md: r.spec, tells: (view && view.tokens.tells) || {} };
+};
+const cnt = (t, k) => (t[k] || {}).count;
+const dflt = tellsOf(R.dflt);
+const d = dflt.tells;
+ok("counts the gradient-filled text", cnt(d, "gradientText") === 1, cnt(d, "gradientText"));
+ok("counts the stock violet button", cnt(d, "stockAccent") === 1,
+  JSON.stringify(d.stockAccent));
+ok("counts the glow", cnt(d, "glows") === 1, JSON.stringify(d.glows));
+ok("counts a pill and two tracked labels above three headings",
+  cnt(d, "eyebrows") === 3 && d.headings === 3, JSON.stringify(d.eyebrows));
+ok("counts one row of three icon cards",
+  JSON.stringify(d.iconRows) === "[3]", JSON.stringify(d.iconRows));
+ok("counts the emoji labels", cnt(d, "emoji") === 3, JSON.stringify(d.emoji));
+ok("sees the hero is all on one centre line", d.centredHero === true);
+ok("and writes them into the spec a person reads",
+  /### Default-look signals/.test(dflt.md));
+const designed = tellsOf(R.designed).tells;
+ok("the same content, designed, counts nothing at all",
+  ["gradientText", "stockAccent", "glows", "eyebrows", "emoji"]
+    .every((k) => cnt(designed, k) === 0) &&
+  (designed.iconRows || [1]).length === 0 && designed.centredHero === false,
+  JSON.stringify(designed).slice(0, 200));
+
+// the whole wire: what study.js wrote, judged by look.js
+const { judge } = require("../web-build-standards/look.js");
+const verdict = dflt.view ? judge(dflt.view) : [];
+ok("look.js calls that page the default, from a real spec",
+  verdict.some((f) => f.level === "MAJOR" && /default generated page/.test(f.what)),
+  verdict.map((f) => f.what).join("; ").slice(0, 160));
+
 const bad = results.filter((r) => !r).length;
 console.log(`\n${results.length - bad}/${results.length} checks passed`);
 process.exit(bad ? 1 : 0);
+})();

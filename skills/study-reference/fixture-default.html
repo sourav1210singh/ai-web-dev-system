@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The page a model writes when nobody chose anything</title>
+<!-- Deliberately bad. Every signal readTells() counts is here once, with a
+     known number, so a wrong count is provable. ?designed is the same content
+     with a decision behind each part, and must count nothing. -->
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b0714;
+         color: #fff; }
+  section { padding: 96px 24px; }
+  .hero { text-align: center; }
+  h1 { font-size: 64px; margin: 16px auto; max-width: 800px; }
+  h2 { font-size: 32px; margin: 8px 0 24px; }
+  p { font-size: 16px; }
+  .grad { background: linear-gradient(90deg, rgb(168,85,247), rgb(99,102,241));
+          -webkit-background-clip: text; background-clip: text;
+          color: transparent; }
+  .eyebrow { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; }
+  .pill { display: inline-block; font-size: 13px; padding: 4px 12px;
+          border: 1px solid #7c3aed; border-radius: 999px; }
+  .btn { display: inline-block; background: #7c3aed; color: #fff;
+         padding: 12px 24px; border-radius: 999px; text-decoration: none;
+         box-shadow: 0 0 40px rgba(124, 58, 237, 0.6); }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .card { padding: 24px; border: 1px solid #333; }
+  .icon { width: 32px; height: 32px; }
+  .quote { background: #1a1333; padding: 24px; }
+
+  .designed body, .designed { background: #f3eee3; color: #14110c; }
+  .designed .hero { text-align: left; }
+  .designed h1 { margin: 16px 0; font-size: 96px; }
+  .designed .grad { background: none; color: inherit; }
+  .designed .btn { background: #6a2fd0; border-radius: 4px;
+                   box-shadow: 0 8px 24px rgba(106, 47, 208, 0.35); }
+  .designed .eyebrow, .designed .pill, .designed .icon,
+  .designed .emo { display: none; }
+  .designed .row { grid-template-columns: 2fr 1fr 1fr; }
+</style>
+<script>
+  if (location.search.includes("designed")) {
+    document.documentElement.className = "designed";
+  }
+</script>
+</head>
+<body>
+<section class="hero">
+  <span class="pill">The future of sound</span>
+  <h1>Unlock the power <span class="grad">of audio.</span></h1>
+  <p>Listening, reimagined for everyone.</p>
+  <p><a class="btn" href="#">Get started</a></p>
+</section>
+<section>
+  <div class="eyebrow">Features</div>
+  <h2>Built for the way you listen</h2>
+  <div class="row">
+    <div class="card"><svg class="icon"><circle cx="16" cy="16" r="12" fill="#a855f7"/></svg>
+      <h3>Smart</h3><p>Adapts to you.</p></div>
+    <div class="card"><svg class="icon"><circle cx="16" cy="16" r="12" fill="#a855f7"/></svg>
+      <h3>Immersive</h3><p>Surrounds you.</p></div>
+    <div class="card"><svg class="icon"><circle cx="16" cy="16" r="12" fill="#a855f7"/></svg>
+      <h3>Powerful</h3><p>Moves you.</p></div>
+  </div>
+</section>
+<section>
+  <div class="eyebrow">Testimonials</div>
+  <h2>What people say</h2>
+  <div class="quote"><span class="emo">&#x1F680; Fast</span>
+    <span class="emo">&#x1F525; Loud</span> <span class="emo">&#x1F4B0; Cheap</span>
+    <p>A sentence about the product.</p></div>
+</section>
+</body>
+</html>

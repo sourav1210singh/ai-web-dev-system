@@ -160,6 +160,34 @@ function main() {
   ok("a section rhythm far outside the range is reported",
      has(f, "section rhythm"), f.map((x) => x.what).join("; "));
 
+  // ------------------------------------------------- section 3: the default
+  const none = { count: 0, examples: [] };
+  const some = (n) => ({ count: n, examples: ["x"] });
+  const tells = (over) => judge(good({ tokens: { tells: Object.assign({
+    gradientText: none, stockAccent: none, glows: none, eyebrows: none,
+    headings: 6, iconRows: [], emoji: none, centredHero: false }, over) } })
+    .views[0]);
+  ok("a page with none of the default signals raises nothing",
+     tells({}).length === 0);
+  ok("a centred hero on its own is never reported",
+     tells({ centredHero: true }).length === 0);
+  f = tells({ iconRows: [3] });
+  ok("one signal is a minor and does not fail the page",
+     f.length === 1 && f[0].level === "MINOR", f.map((x) => x.what).join("; "));
+  f = tells({ iconRows: [3], centredHero: true });
+  ok("two together still do not", !f.some((x) => x.level === "MAJOR"),
+     f.map((x) => x.what).join("; "));
+  f = tells({ iconRows: [3], centredHero: true, glows: some(1) });
+  ok("three together are the default page, and major",
+     level(f, "default generated page") === "MAJOR",
+     f.map((x) => x.what).join("; "));
+  ok("a label above two headings of six is a habit, not a template",
+     tells({ eyebrows: some(2) }).length === 0);
+  ok("a label above four of six is",
+     has(tells({ eyebrows: some(4) }), "label above most headings"));
+  ok("a spec taken before the signals existed still judges cleanly",
+     judge(good().views[0]).length === 0);
+
   // ------------------------------------------------------------ helpers
   ok("hue reading ignores greys",
      hues("linear-gradient(rgb(10,10,10), rgb(240,240,240))").length === 0);

@@ -85,6 +85,8 @@ SUPPLEMENT = {
         "\u0928\u0939\u0940\u0902 \u0915\u0930\u0928\u093e", "\u0905\u091c\u092e\u094d\u092a\u0936\u0928",
         "\u090f\u091c\u092e\u094d\u092a\u0936\u0928", "\u0939\u0947\u0932\u0941\u0938\u093f\u0928\u0947\u091f",
         "\u0935\u093f\u091c\u0941\u0905\u0932\u093e\u0907\u091c"],
+    "production-ready": ["\u092a\u094d\u0930\u094b\u0921\u0915\u094d\u0936\u0928 \u0930\u0947\u0921\u0940",
+                         "\u0938\u094d\u0915\u0947\u0932\u0947\u092c\u0932"],
     "scope-discipline": ["sirf ye", "mat chhed", "mat cherna", "mat karna",
                          "only this", "do not change", "read only", "read-only",
                          "edit mat", "delete mat",
@@ -128,6 +130,9 @@ PLANS = [
        "title, JSON-LD, sitemap, favicon.ico, robots.txt, og:image"),
       ("responsive-qa", "qa/rqa.json AND its screenshots, opened and looked at"),
       ("security-pass", "qa/security.json and qa/exposure.json"),
+      ("production-ready",
+       "qa/ready.json where there is source to read: the tier, and only the "
+       "items that tier needs"),
       ("forms-and-leads", "one real test submission that arrived"),
       ("fix-job --type build", "the gate, which refuses to close on a blocker")]),
 

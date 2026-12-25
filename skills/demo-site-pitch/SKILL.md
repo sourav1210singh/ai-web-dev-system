@@ -20,7 +20,8 @@ This was decided with evidence on a real pitch, not as a preference:
   and portfolios. And their house aesthetic (dark gradient heroes, glowing
   orbs, glassmorphism, animated beams) is exactly the "AI startup" look to
   avoid. On a trades site it reads as fake.
-- The free tier is 2 component copies a day, so building five pages that way
+- The free tier was 2 component copies a day when this was written (their page
+  now says only "a daily limit"), so building five pages that way
   takes weeks or money.
 - Templates optimise for impressing a scrolling browser. A pitch site usually
   has a different job, and they fight it with heavy hero animation, carousels

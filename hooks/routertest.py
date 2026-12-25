@@ -232,6 +232,18 @@ def main():
     ok("and a real lead, not a form that merely submits",
        "test submission that arrived" in ctx)
 
+    # The build chain says it only where there is source, because a WordPress
+    # page has none and a step that cannot be done gets faked.
+    ok("what happens behind the page is in the chain, where there is source",
+       "production-ready" in ctx and "where there is source" in ctx, ctx[:120])
+    _, c2, _ = run("is app ko production ready bana do")
+    ok("a production-ready request names the skill that sizes it first",
+       "production-ready" in c2, c2[:120])
+    _, c3, _ = run(u"\u092a\u094d\u0930\u094b\u0921\u0915\u094d\u0936\u0928"
+                   u" \u0930\u0947\u0921\u0940 \u0939\u0948")
+    ok("and so does the same thing said in Devanagari",
+       "production-ready" in c3, c3[:120])
+
     rc, ctx, err = run("ab site live karna hai")
     ok("a launch is handed over as a gate, not a step",
        "gate, not a step" in ctx and "migration-parity" in ctx)

@@ -87,7 +87,7 @@ you do not want it in the repository.
 
 ## What is in it
 
-- **25 skills** and the browser engine they drive
+- **26 skills** and the browser engine they drive
 - **five hooks**: session start, the skill router, a guard on writes that land
   outside the project, the turn recorder, the claim gate
 - **one agent**: site recon

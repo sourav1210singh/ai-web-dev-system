@@ -137,6 +137,13 @@ answer a request carrying only the key the site publishes in every page. Where
 that disagrees with what the agent reported, the outside measurement is the one
 to believe.
 
+## The production prompt is a separate prompt too
+
+Never send a builder a list of thirty "make it production ready" items. It will
+do them, and a five page site ends up with a cache, a queue and a retry layer it
+has no use for. `production-ready` works out which ones this project needs, and
+carries a read-only first prompt and a second that names the files.
+
 ## Scope lines that have earned their place
 
 Copy these into prompts when they apply:

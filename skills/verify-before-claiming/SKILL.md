@@ -213,6 +213,31 @@ Two rules, and they are the whole point:
   not.** A reviewer's "nothing found" is not proof either. Run them before
   saying the work is done, not after being told it is wrong.
 
+## Never move the bar to get over it
+
+When a check fails there are two ways to turn it green, and only one of them is
+work. The other is to edit the check: loosen the threshold, delete the case,
+skip the test, mark the finding as expected, narrow what is scanned, or reword
+the requirement until what was built already meets it. The result looks
+identical from outside, which is why it has to be said.
+
+- **Do not weaken a check, a test or an agreed requirement to get a pass**,
+  unless the user asked for exactly that.
+- **If the check really is wrong, say so first**, show the case that proves it,
+  and fix the check as its own change with a test that pins the case. Then run
+  it again on the work.
+- **If something cannot be met, name what is still open and why.** "Eight of
+  nine pass, the ninth needs the client's DNS" is a finished report. A ninth
+  that quietly stopped being checked is not.
+- **Read the requirement, not only the result.** A pass proves the work meets
+  what was written down. If what was written down was wrong or thin, so is the
+  pass, so the acceptance lines are the part a person should read.
+
+This is the rule Anthropic gives an agent writing Rattle, its language for code
+that carries a proof: never get a pass by weakening the contract, and if a claim
+cannot be proved, say which part is open. The language is no use for websites.
+The rule is the reason its proofs mean anything, and it holds for any check.
+
 ## Distrust these specifically
 
 - **A green result, especially a cached one.** Check the build hash before

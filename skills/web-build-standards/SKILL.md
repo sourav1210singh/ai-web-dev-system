@@ -234,6 +234,25 @@ All five keep every transition and animation running under
 on four of them and within three elements on the fifth. It is the most common
 accessibility failure on good-looking sites, and it is one media query.
 
+**A process drawn as a line figure.** Where a page has to explain how something
+works, a single line drawing that comes apart in steps does it better than three
+icon cards, and it is not a stock picture. Worth it for a product or a method
+with parts. Not for a trade, where a photograph of the real job wins. The rules
+that keep it from looking like decoration:
+
+- One stroke colour and one accent. The accent marks the part being talked
+  about and nothing else, and there are no fills, glows or shadows.
+- No words inside the drawing. The step names sit beside it as real text.
+- It is composed at rest, because the still frame is what most people see.
+- The hover area is where the part started, not where it has moved to. Get this
+  wrong and it flickers as the part slides out from under the pointer.
+- Parts move outward from the one touched, 30 to 60ms apart.
+- It stops when off screen, and under reduced motion it shows the final state.
+
+[Hairline](https://github.com/lucasmarkes/hairline) (MIT, npm
+`@lucasmarkes/hairline`) ships 33 of these for React or plain DOM, and the rules
+above are drawn from the ten it publishes.
+
 ### The footer
 
 **The footer is the last thing anyone sees, so it gets built, not dropped in.**
@@ -446,6 +465,67 @@ person picks a different one and the site drifts between pages.
 `study-reference` measures all of this off a real page and writes it out as a
 `DESIGN.md` that can be handed straight to an agent.
 
+### The default page, and how to rebuild one
+
+Ask a model for a landing page and give it no direction, and it writes the same
+one each time: dark ground, violet glow, a small pill saying "The future of
+something", a centred headline with its second line in a gradient, one pill
+button, and three equal cards with an icon each. The product changes and the
+page does not, so a visitor who has seen three of them knows what they are
+looking at.
+
+**No single part of that is wrong.** Good sites centre a hero. Good sites put a
+label over a heading. What gives the page away is all of it arriving together,
+so `look.js` reports each one as minor and only calls it major at three:
+
+| Signal | What to do instead |
+|---|---|
+| Gradient-filled text | One solid colour. Size does the work |
+| A framework's stock violet on the buttons | A colour mixed for this client. The check matches the exact swatch, so a client whose brand is violet is not punished |
+| Coloured glow, a shadow with no direction | A lift with an offset, or nothing |
+| A small label above most headings | Keep one if it says something the heading does not. Delete the line and read the page: if nothing was lost, it was decoration |
+| A row of equal icon cards | Vary the widths, lead with the one that matters, or set them as a list |
+| Emoji as icons | One line icon set, or none |
+| Everything in the hero on one centre line | Break one thing off it, or let a real picture of the product carry the screen |
+
+**Swapping the violet for cream and a serif is not the fix.** Cream paper, a
+high-contrast serif and a terracotta accent is the second most recognised
+generated look, and it is where a model goes when told to avoid the first.
+
+**Decide first, then rebuild in this order.** Write five lines before touching
+anything: what the product does and for whom, two or three words for its
+character, the real place or material it belongs to, the one or two moments that
+get the colour and the detail, and one small detail only this business would
+have. "Clean", "modern", "sleek" and "premium" are not allowed as the words,
+because they describe every template. Agree those lines with the user, then:
+
+1. **Spacing**, because everything reads differently once the rhythm is right
+2. **Colour**
+3. **Icons**
+4. **Copy**, before type and layout, because the length of the headline decides
+   its size and where it can sit
+5. **Type**
+6. **Layout**
+7. **Details**: states, borders, radii, alignment
+8. **Visuals**
+9. **Motion**, last, because it should suit a page that already works without it
+
+Finish one across the whole page before starting the next. Sections, facts and
+their order stay as they are, which is `scope-discipline`: a restyle that also
+drops a paragraph is a regression.
+
+**The test at the end:** cover the logo. If the page could belong to a different
+business, it is not finished, however clean it is.
+
+The five lines and the nine passes are adapted from
+[unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0,
+reworded and joined to this system's own rules. The signals were cross-checked
+against it and against [Hallmark](https://github.com/Nutlope/hallmark) by
+Together AI, MIT. The counting is ours. Two of Hallmark's rules were
+not taken: it refuses every small label above a heading, and by default every
+drawn illustration. That is stricter than client work can be, where the brand
+often arrives with both.
+
 ### Count it on your own page, do not eyeball it
 
 Every number above was stated here and measured on nothing. Point the same
@@ -459,8 +539,8 @@ node "C:\Claude-Code\.ai-system\skills\web-build-standards\look.js" <project>\.c
 It judges the widest view and every finding quotes the rule it came from, so
 it is a measurement and not an opinion: font sizes in play, shadow tiers,
 whether spacing sits on a base unit, whether one thing is allowed to shout,
-a purple to blue wash by hue rather than by name, section rhythm, and from
-section 1 whether anything reveals on scroll or responds to hover. A major
+a purple to blue wash by hue rather than by name, the signals of the default
+page above, section rhythm, and from section 1 whether anything reveals on scroll or responds to hover. A major
 exits non-zero, so it can gate a claim.
 
 **Two things it will not do.** It does not say the page is good. A clean run

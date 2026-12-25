@@ -38,6 +38,8 @@ const RULES = {
   loud: "section 3: display weights stay modest, and there is one loud moment",
   gradient: "section 3: no startup gradient purple-to-blue washes",
   rhythm: "section 3: section padding runs about 64px dense, 80-96px marketing",
+  tell: "section 3, the default page: any one of these is a choice, three " +
+        "or more together is a page nobody designed",
 };
 
 function px(v) {
@@ -158,6 +160,47 @@ function judge(view) {
       add("MAJOR", "gradient", "a purple to blue wash",
           `hues ${h.join(", ")} in ${String(g.value).slice(0, 60)}`);
       break;
+    }
+  }
+
+  // ---- section 3: the default page -------------------------------------
+  // Each signal is MINOR because each one is legitimate alone: plenty of good
+  // sites centre a hero or put a label over a heading. What gives a generated
+  // page away is that all of them arrive together, so the MAJOR is the count.
+  const g = t.tells;
+  if (g) {
+    const n = (k) => ((g[k] || {}).count || 0);
+    const eg = (k) => ((g[k] || {}).examples || []).slice(0, 3).join(" | ");
+    const seen = [];
+    const tell = (what, detail) => {
+      seen.push(what);
+      add("MINOR", "tell", what, detail);
+    };
+    if (n("gradientText")) {
+      tell("gradient-filled text", `${n("gradientText")}: ${eg("gradientText")}`);
+    }
+    if (n("stockAccent")) {
+      tell("a framework's stock violet on the buttons",
+           `${n("stockAccent")}: ${eg("stockAccent")}`);
+    }
+    if (n("glows")) tell("coloured glow", `${n("glows")}: ${eg("glows")}`);
+    if (n("eyebrows") >= 3 && n("eyebrows") >= (g.headings || 0) * 0.5) {
+      tell("a small label above most headings",
+           `${n("eyebrows")} of ${g.headings}: ${eg("eyebrows")}`);
+    }
+    if ((g.iconRows || []).length) {
+      tell("a row of equal icon cards",
+           `${g.iconRows.length} row(s) of ${g.iconRows.join(", ")}`);
+    }
+    if (n("emoji") >= 3) tell("emoji used as icons", `${n("emoji")}: ${eg("emoji")}`);
+    // Counted towards the total and never reported alone.
+    if (g.centredHero) seen.push("everything in the hero centred");
+    if (find.some((f) => f.what === "a purple to blue wash")) {
+      seen.push("a purple to blue wash");
+    }
+    if (seen.length >= 3) {
+      add("MAJOR", "tell", "reads as the default generated page",
+          `${seen.length} signals together: ${seen.join(", ")}`);
     }
   }
 

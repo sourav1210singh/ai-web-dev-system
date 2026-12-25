@@ -90,7 +90,7 @@ EVIDENCE_BASH = re.compile(
     r"rqa\.js|seo\.js|a11y\.js|perf\.js|security\.js|analytics\.js|look\.js|"
     r"study\.js|designmd\.js|exposure\.js|"
     r"check\.py|preflight\.py|recon\.py|mail\.py|parity\.py|copy\.py|"
-    r"origin\.py|"
+    r"origin\.py|\bready\.py|"
     r"job\.py|watchrun\.py|rollback\.py|materials\.py|render\.py|"
     r"meeting\.py|runtests\.py|leakcheck\.py|verify\.py|selftest\.py|"
     r"memcheck\.py|audit\.py|audit_report\.py|estimate\.py|timespent\.py|"

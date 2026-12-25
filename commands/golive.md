@@ -1,5 +1,5 @@
 ---
-description: The launch gate: nothing ships with a blocker standing
+description: The launch gate, nothing ships with a blocker standing
 argument-hint: [the live domain, or the project folder]
 ---
 

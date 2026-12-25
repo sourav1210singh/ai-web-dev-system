@@ -56,6 +56,7 @@ EXCLUDE_NAMES = {
     "__pycache__", ".git", ".gitignore", ".gitattributes", ".claude-context",
     "node_modules", "hook.log", "runs.log", "gate-state.json", "audit.json",
     ".router-cache.json", ".state.json", "_test_transcripts", "inventory.json",
+    "session_routes.json", "local_history.json", "audit.err",
     ".DS_Store", "Thumbs.db",
 }
 EXCLUDE_SUFFIX = (".pyc", ".pyo", ".log", ".tmp", ".bak", ".orig")
@@ -146,6 +147,41 @@ def claimed_skills(root):
     return out
 
 
+# What the claude.ai upload form refuses. `claude plugin validate` passed an
+# archive with seven of these in it, so its word is not enough: the numbers are
+# the ones the form printed on 25 Dec 2026.
+MAX_PLUGIN_DESC = 500
+MAX_SKILL_DESC = 1024
+
+
+def upload_faults(root):
+    """Every description the upload form would turn away, and every one a
+    strict YAML reader cannot read: an unquoted value may not hold ": "."""
+    out = []
+    meta = json.loads(io.open(os.path.join(root, ".claude-plugin", "plugin.json"),
+                              encoding="utf-8").read())
+    market = json.loads(io.open(os.path.join(root, ".claude-plugin",
+                                             "marketplace.json"),
+                                encoding="utf-8").read())
+    for where, d in [("plugin.json", meta.get("description", ""))] + [
+            ("marketplace.json", p.get("description", ""))
+            for p in market.get("plugins", [])]:
+        if not 0 < len(d) <= MAX_PLUGIN_DESC:
+            out.append("%s description is %d characters" % (where, len(d)))
+    for full, rel in every_file(root):
+        if not (rel.endswith("/SKILL.md") or
+                re.match(r"(agents|commands)/[^/]+\.md$", rel)):
+            continue
+        head = io.open(full, encoding="utf-8").read().split("\n---", 1)[0]
+        m = re.search(r"^description:[ \t]*(.*)$", head, re.M)
+        d = m.group(1).strip() if m else ""
+        if not 0 < len(d) <= MAX_SKILL_DESC:
+            out.append("%s description is %d characters" % (rel, len(d)))
+        if d[:1] not in "\"'" and (": " in d or " #" in d):
+            out.append("%s description is not valid YAML" % rel)
+    return out
+
+
 def every_file(root):
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
@@ -230,6 +266,10 @@ def validate(root):
     ok("every skill folder has its SKILL.md", not no_md, ", ".join(no_md))
     ok("the skills are all here", len(names) - len(NOT_A_SKILL) >= 26,
        "%d skill folders" % (len(names) - len(NOT_A_SKILL)))
+    faults = upload_faults(root)
+    ok("every description is one the upload form accepts", not faults,
+       "; ".join(faults))
+
     said = claimed_skills(root)
     ok("the manifests say how many skills there really are",
        said and set(said) == {len(names) - len(NOT_A_SKILL)}, said)

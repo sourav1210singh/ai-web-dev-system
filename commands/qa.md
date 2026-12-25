@@ -1,5 +1,5 @@
 ---
-description: Measure a page: six widths, performance, accessibility, SEO, security and exposure
+description: Measure a page at six widths, for performance, accessibility, SEO, security and exposure
 argument-hint: <url>
 ---
 

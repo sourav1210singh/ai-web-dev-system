@@ -1,6 +1,6 @@
 ---
 name: copy-standards
-description: How client-facing words are written here. No em or en dashes, no AI filler, no invented facts, clearly marked placeholders, the two exceptions where dashes are allowed, and the correction that matters most: the failure in machine-written copy is not its vocabulary, it is that nothing is being said. Ships a checker for a document or a live page. Use whenever writing or editing any text a client or their visitors will read: page copy, blog posts, meta descriptions, emails, proposals, button labels. Triggers on "content likho", "blog likho", "copy write karo", "rewrite this", "AI jaisa lag raha hai", "slop", "human jaisa likho", "copy check karo", or any request that produces words for a client.
+description: How client-facing words are written here. No em or en dashes, no AI filler, no invented facts, clearly marked placeholders, the two exceptions where dashes are allowed, and the correction that matters most, that the failure in machine-written copy is not its vocabulary, it is that nothing is being said. Ships a checker for a document or a live page. Use whenever writing or editing any text a client or their visitors will read, such as page copy, blog posts, meta descriptions, emails, proposals, button labels. Triggers on "content likho", "blog likho", "copy write karo", "rewrite this", "AI jaisa lag raha hai", "slop", "human jaisa likho", "copy check karo", or any request that produces words for a client.
 ---
 
 # Client-facing copy

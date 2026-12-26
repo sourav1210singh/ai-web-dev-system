@@ -17,7 +17,7 @@ As soon as the user says a client gave or said something, log it. Do not wait
 until the end of the task, and do not ask whether it is worth logging.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\client-log\clog.py" add "<Project>" ^
+python "${CLAUDE_SKILL_DIR}/../client-log/clog.py" add "<Project>" ^
   --what "<one line: what arrived or was said>" ^
   --from "<who>" --via email|whatsapp|call|upwork|lovable|meeting ^
   --kind ask|decision|asset|approval|complaint|info ^

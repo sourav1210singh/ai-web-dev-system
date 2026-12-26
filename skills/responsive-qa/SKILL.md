@@ -55,7 +55,7 @@ reported.
 ## Run it
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\responsive-qa\rqa.js" <url> --out <project>\.claude-context\qa\<name>
+node "${CLAUDE_SKILL_DIR}/../responsive-qa/rqa.js" <url> --out <project>\.claude-context\qa\<name>
 ```
 
 Options: `--widths 360,390,768,1024,1440,1920,2560` (default is all
@@ -78,7 +78,7 @@ Layout is one half of whether a page is any good. The other is what it costs
 the visitor, and nothing here measured that until now.
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\responsive-qa\perf.js" <url> \
+node "${CLAUDE_SKILL_DIR}/../responsive-qa/perf.js" <url> \
   --out <project>\.claude-context\qa\perf --width 390
 ```
 
@@ -106,7 +106,7 @@ profile are the house's own, to be raised or lowered deliberately.
 ## Whether everyone can use it
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\responsive-qa\a11y.js" <url> \
+node "${CLAUDE_SKILL_DIR}/../responsive-qa/a11y.js" <url> \
   --routes /,/about --out <project>\.claude-context\qa\a11y
 ```
 

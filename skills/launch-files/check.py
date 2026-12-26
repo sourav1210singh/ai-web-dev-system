@@ -103,7 +103,20 @@ def _why(r):
 
 
 def row(domain):
-    base = "https://" + domain.strip().strip("/")
+    domain = domain.strip().strip("/")
+    # A build that is not live yet is served from this machine over http. Its
+    # files must still name the live domain, so there the wrong domain is a
+    # preview or a local address, not a different one.
+    local = domain.startswith("http://")
+    base = domain if local else "https://" + re.sub(r"^https://", "", domain)
+    domain = re.sub(r"^https?://", "", domain)
+
+    def wrong(host):
+        if local:
+            return bool(re.search(r"(?i)localhost|127\.0\.0\.1|lovable\.app|"
+                                  r"vercel\.app|netlify\.app", host))
+        return domain.replace("www.", "") not in host
+
     o = {"domain": domain}
 
     fav = get(base + "/favicon.ico")
@@ -122,7 +135,7 @@ def row(domain):
         o["robots"] = "NOT A FILE - the site returned HTML"
     else:
         sm = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", rb.text)
-        bad = [s for s in sm if domain.replace("www.", "") not in s]
+        bad = [s for s in sm if wrong(s)]
         o["robots"] = "ok, sitemap: %s%s" % (
             sm or "NOT DECLARED",
             "  <-- WRONG DOMAIN" if bad else "")
@@ -134,11 +147,10 @@ def row(domain):
         o["llms"] = "NOT A FILE - the site returned HTML"
     else:
         links = re.findall(r"https?://([a-z0-9.-]+)", lm.text, re.I)
-        wrong = sorted({h for h in links
-                        if domain.replace("www.", "") not in h})
+        others = sorted({h for h in links if wrong(h)})
         o["llms"] = "ok, %d lines%s" % (
             len(lm.text.splitlines()),
-            ("  <-- links to " + ", ".join(wrong[:3])) if wrong else "")
+            ("  <-- links to " + ", ".join(others[:3])) if others else "")
 
     sm2 = get(base + "/sitemap.xml")
     if sm2 is None or sm2.status_code != 200:
@@ -153,8 +165,7 @@ def row(domain):
                       home.text, re.I)
         if m:
             u = m.group(1)
-            o["og_image"] = u if domain.replace("www.", "") in u else (
-                u + "  <-- WRONG DOMAIN")
+            o["og_image"] = (u + "  <-- WRONG DOMAIN") if wrong(u) else u
         else:
             o["og_image"] = "not set"
     return o

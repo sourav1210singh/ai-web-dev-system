@@ -34,6 +34,8 @@ SECURITY = os.path.join(SKILLS, "security-pass", "security.js")
 EXPOSURE = os.path.join(SKILLS, "security-pass", "exposure.js")
 SEO = os.path.join(SKILLS, "seo-complete", "seo.js")
 ORIGIN = os.path.join(SKILLS, "copy-standards", "origin.py")
+STUDY = os.path.join(SKILLS, "study-reference", "study.js")
+LOOK = os.path.join(SKILLS, "web-build-standards", "look.js")
 MAIL = os.path.join(SKILLS, "forms-and-leads", "mail.py")
 ROLLBACK = os.path.join(HERE, "rollback.py")
 PARITY = os.path.join(SKILLS, "migration-parity", "parity.py")
@@ -87,8 +89,11 @@ JOB_TYPES = {
     # reach it. strict, because a site with a blocker standing is not built.
     "build": {
         "stages": ["route", "read", "apply", "verify", "close"],
-        "checks": ["launch", "responsive", "perf", "a11y", "seo", "security",
-                   "exposure", "analytics", "originality"],
+        # look is the only check that asks whether anybody designed it. Every
+        # other one passes an empty white page. parity runs when the job was
+        # opened with --old-url, which is what makes a rebuild a rebuild.
+        "checks": ["launch", "responsive", "look", "parity", "perf", "a11y",
+                   "seo", "security", "exposure", "analytics", "originality"],
         "gate": True, "strict": True,
         "what": "a new site or a redesign, built here, from one request",
     },
@@ -106,7 +111,7 @@ JOB_TYPES = {
 # exactly like a check that passed.
 CHECK_NAMES = ("launch", "responsive", "parity", "recon", "perf", "a11y",
                "analytics", "security", "exposure", "rollback", "seo", "mail",
-               "originality")
+               "originality", "look")
 
 ROUTES = ("lovable", "wordpress", "direct")
 
@@ -260,6 +265,34 @@ def run_exposure(url, out):
         return json.loads(io.open(f, encoding="utf-8").read())
     except Exception as e:
         return {"error": "exposure.json unreadable: %s" % e}
+
+
+def run_look(url, out):
+    """Was the page designed, measured. study.js reads it, look.js judges it."""
+    if not (os.path.isfile(STUDY) and os.path.isfile(LOOK)):
+        return {"error": "study.js or look.js not found"}
+    try:
+        subprocess.run(["node", STUDY, url, "--out", out, "--full"],
+                       capture_output=True, text=True, timeout=600)
+        subprocess.run(["node", LOOK, os.path.join(out, "spec.json"),
+                        "--out", out],
+                       capture_output=True, text=True, timeout=60)
+    except Exception as e:
+        return {"error": "the look check could not run: %s" % e}
+    f = os.path.join(out, "look.json")
+    if not os.path.isfile(f):
+        return {"error": "look.js produced no look.json"}
+    try:
+        return json.loads(io.open(f, encoding="utf-8").read())
+    except Exception as e:
+        return {"error": "look.json unreadable: %s" % e}
+
+
+def look_problems(data):
+    if not isinstance(data, dict) or data.get("error"):
+        return ["look: %s" % (data or {}).get("error", "did not run")]
+    return ["%s: %s, %s" % (f.get("level"), f.get("what"), f.get("detail"))
+            for f in data.get("findings") or [] if f.get("level") == "MAJOR"]
 
 
 def run_mail(domain):
@@ -574,7 +607,10 @@ def launch_problems(text):
     """The lines in check.py output that are actually wrong."""
     bad = []
     for line in (text or "").splitlines():
+        # The last two were left out until 26 Dec 2026, so a run that reached
+        # nothing at all was printed as clean.
         if re.search(r"(?i)MISSING|BLOCKED|WRONG DOMAIN|NOT A FILE|not set|"
+                     r"unexpected HTTP|could not be fetched|"
                      r"^\s+favicon\s+0 bytes", line):
             bad.append(line.strip())
     return bad
@@ -603,6 +639,23 @@ def _rqa_rows(data):
     return rows
 
 
+def parity_problems(text):
+    """What parity.py found, or that it could not look.
+
+    It was run with --quiet and read from its output, and under --quiet there
+    is no output, so every comparison ever made here was printed as clean.
+    """
+    out = [l.strip() for l in (text or "").splitlines()
+           if l.strip().startswith("- ")]
+    m = re.search(r"(\d+) compared, \d+ with missing content, (\d+) could not",
+                  text or "")
+    if not m:
+        return ["parity: did not run"]
+    if int(m.group(2)):
+        out.insert(0, "- parity: %s page(s) could not be compared" % m.group(2))
+    return out[:20]
+
+
 def rqa_problems(data):
     if isinstance(data, dict) and data.get("error"):
         return ["responsive QA: " + data["error"]]
@@ -623,6 +676,13 @@ def rqa_problems(data):
         at = ", ".join("%dpx" % w for w in sorted(widths) if w)
         out.append("%s %s: %s%s" % (sev, kind or "finding", msg,
                                     ("  [%s]" % at) if at else ""))
+    # A width that never loaded has no findings, which is not the same as none.
+    dead = [v for v in (data.get("viewports") or [] if isinstance(data, dict)
+                        else []) if isinstance(v, dict) and v.get("error")]
+    if dead:
+        out.append("BLOCKER not measured: the page did not load at %s: %s"
+                   % (", ".join("%spx" % v.get("width", "?") for v in dead),
+                      str(dead[0]["error"]).splitlines()[0][:120]))
     return out
 
 
@@ -657,6 +717,8 @@ def snapshot(job, label):
         f_org = (ex.submit(run_origin, url, os.path.join(out, "origin"),
                            job.get("old_url"))
                  if "originality" in wants else None)
+        f_look = (ex.submit(run_look, url, os.path.join(out, "look"))
+                  if "look" in wants else None)
         f_mail = (ex.submit(run_mail, domain)
                   if "mail" in wants else None)
         f_par = None
@@ -664,7 +726,7 @@ def snapshot(job, label):
             f_par = ex.submit(
                 lambda: subprocess.run(
                     [sys.executable, "-X", "utf8", "-I", PARITY,
-                     job["old_url"], url, "--out", out, "--quiet"],
+                     job["old_url"], url, "--out", out],
                     capture_output=True, text=True, timeout=600).stdout)
         check_txt = f_check.result() if f_check else ""
         rqa_data = f_rqa.result() if f_rqa else None
@@ -677,6 +739,7 @@ def snapshot(job, label):
         seo_data = f_seo.result() if f_seo else None
         org_data = f_org.result() if f_org else None
         mail_data = f_mail.result() if f_mail else None
+        look_data = f_look.result() if f_look else None
         recon_txt = f_recon.result() if f_recon else ""
         par_txt = f_par.result() if f_par else ""
 
@@ -684,8 +747,9 @@ def snapshot(job, label):
         "taken": now(),
         "launch": launch_problems(check_txt) if f_check else [],
         "responsive": rqa_problems(rqa_data) if f_rqa else [],
-        "parity": [l.strip() for l in (par_txt or "").splitlines()
-                   if l.strip().startswith("- ")][:20],
+        "parity": (parity_problems(par_txt) if f_par else
+                   ["parity: not compared, the job has no --old-url"]
+                   if "parity" in wants else []),
         "recon": recon_facts(recon_txt) if f_recon else [],
         "perf": perf_problems(perf_data) if f_perf else [],
         "a11y": a11y_problems(a11y_data) if f_a11y else [],
@@ -696,10 +760,11 @@ def snapshot(job, label):
         "seo": seo_problems(seo_data) if f_seo else [],
         "mail": mail_problems(mail_data) if f_mail else [],
         "originality": origin_problems(org_data) if f_org else [],
+        "look": look_problems(look_data) if f_look else [],
         "ran": [k for k in ("launch", "responsive", "parity", "recon",
                             "perf", "a11y", "analytics", "security",
                             "exposure", "rollback", "seo", "mail",
-                            "originality")
+                            "originality", "look")
                 if k in wants],
         "qa_dir": out,
         "raw_launch": check_txt,
@@ -736,8 +801,14 @@ def blockers(snap):
     # does, every time: that is the client's own records being served to
     # anybody who asks, and there is no version of shipping it that is fine.
     exp = [l for l in (snap.get("exposure") or []) if l.startswith("BLOCKER")]
+    # A page that measures as a skeleton or as the default generated page holds
+    # the build. A look check that could not run does not, but it is printed.
+    look = [l for l in (snap.get("look") or []) if l.startswith("MAJOR")]
+    # Something to convert and nothing counting it. Tagged BLOCKER by its own
+    # tool and passed over here until a real build job closed over it.
+    an = [l for l in (snap.get("analytics") or []) if l.startswith("BLOCKER")]
     return ((snap.get("launch") or []) + (snap.get("responsive") or [])
-            + sec + rb + seo + mail + exp)
+            + sec + rb + seo + mail + exp + look + an)
 
 
 def digest(snap, title):
@@ -749,6 +820,7 @@ def digest(snap, title):
         L.append("")
     for key, head in (("launch", "Launch files"),
                       ("responsive", "Responsive QA"),
+                      ("look", "Was it designed"),
                       ("parity", "Content parity"),
                       ("perf", "Load"),
                       ("a11y", "Accessibility"),
@@ -897,6 +969,7 @@ def cmd_verify(a):
     for key, head in (("launch", "Launch files"),
                       ("responsive", "Responsive QA"),
                       ("parity", "Content parity"),
+                      ("look", "Was it designed"),
                       # So a verify says whether borrowed copy was fixed, or
                       # introduced by the edit that was just made.
                       ("originality", "Whose words these are")):
@@ -1010,8 +1083,8 @@ def cmd_close(a):
         latest = snaps.get("after") or snaps.get("before")
         standing = blockers(latest) if latest else []
         if standing and not a.get("force"):
-            print("This is a golive job and %d blocker(s) are still standing:"
-                  % len(standing))
+            print("This is a %s job and %d blocker(s) are still standing:"
+                  % (job.get("type", "golive"), len(standing)))
             for r in standing[:10]:
                 print("  - %s" % r)
             print("\nFix them and run verify again. If this is going out")

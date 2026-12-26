@@ -55,7 +55,7 @@ FILES = ["README.md", "INSTALL.md", "LICENSE", "install.py", "installtest.py",
 EXCLUDE_NAMES = {
     "__pycache__", ".git", ".gitignore", ".gitattributes", ".claude-context",
     "node_modules", "hook.log", "runs.log", "gate-state.json", "audit.json",
-    ".router-cache.json", ".state.json", "_test_transcripts", "inventory.json",
+    ".router-cache.json", ".build-state.json", ".state.json", "_test_transcripts", "inventory.json",
     "session_routes.json", "local_history.json", "audit.err",
     ".DS_Store", "Thumbs.db",
 }

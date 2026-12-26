@@ -1,6 +1,6 @@
 {
   "name": "ai-web-dev-system",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "displayName": "AI web dev system",
   "description": "Builds and checks client websites so the work is proved rather than claimed, and remembers each project between sessions. One request starts an eleven step chain with a proof file for every step, a gate blocks a reply that says something is done when nothing checked it, and 26 skills measure screen sizes, speed, accessibility, SEO, security, data exposure, forms, migration and originality. Uses the Chrome or Edge already installed.",
   "license": "MIT",

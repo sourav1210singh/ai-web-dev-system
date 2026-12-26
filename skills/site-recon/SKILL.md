@@ -12,7 +12,7 @@ rather than on what the internet was actually serving.
 ## Run it
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\site-recon\recon.py" <domain> --out <project>\.claude-context\recon
+python "${CLAUDE_SKILL_DIR}/../site-recon/recon.py" <domain> --out <project>\.claude-context\recon
 ```
 
 It writes `recon.md` and `recon.json`. Nothing it does needs a login.
@@ -49,7 +49,7 @@ The tool reports; the judgement is yours.
 3. **Write down the MX and SPF before any change**, and check them again after.
    This is the one that loses a client. Before a go-live, put them into the
    rollback plan rather than only into the report:
-   `python "C:\Claude-Code\.ai-system\skills\fix-job\rollback.py" <project> --build`
+   `python "${CLAUDE_SKILL_DIR}/../fix-job/rollback.py" <project> --build`
 4. **A 403 or a block is not "the site is down."** Cloudflare has blocked this
    office IP while serving Googlebot normally. Check from another vantage point
    before telling anyone the site is offline.

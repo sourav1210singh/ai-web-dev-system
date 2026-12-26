@@ -83,7 +83,7 @@ literal in the file to find.
 
 | Skill | What it enforces |
 |---|---|
-| `fix-job` | Runs client work as a job with state, in three types: `fix` (something live is wrong), `intake` (a new client: read everything, change nothing) and `golive` (the launch gate, which refuses to close while a blocker stands). Every check runs at once and verify diffs against the before snapshot. |
+| `fix-job` | Runs client work as a job with state, in six types: `fix` (something live is wrong), `build` (a new or rebuilt site), `intake` (a new client: read everything, change nothing), `golive` (the launch gate), `drop` (traffic fell, find out why) and `watch` (what changed since last week). `build` and `golive` refuse to close while a blocker stands. Every check runs at once and verify diffs against the before snapshot. |
 | `verify-before-claiming` | Finishing is not the goal; work that is right is. Analyse before deciding, read the whole thing before changing it, never fill a gap with something plausible. Nothing with a visual form is described from its extracted text. It is rendered and looked at. Nothing is reported as done, fixed, working or live until that work has been checked from more than one angle and the result looked at. Carries the proof table, by kind of claim. |
 | `scope-discipline` | Change only what was asked. Capture the rendered HTML before, diff it after; anything but a whitespace difference is a regression. Report what changed, what did not, and what you noticed and left alone. |
 | `copy-standards` | No em or en dashes, no AI filler vocabulary, no invented facts. Clearly marked placeholders instead of plausible-sounding inventions. |
@@ -307,20 +307,24 @@ ab live karna hai
 naya client aaya hai: https://example.com
 ```
 
+One line and a link is enough. "Is website ko redevelop karo" and a URL starts
+the whole chain: the old site is the brief, and the references and the design
+direction are chosen for you unless you name them.
+
 A hook reads the request before the work starts and hands over the ordered
 chain for it, with the file that proves each step. For a build:
 
 | | Step | What has to exist afterwards |
 |---|---|---|
-| 1 | `build-route` | where the site actually lives, written down |
-| 2 | `study-reference` | a reference measured into numbers, not guessed at |
-| 3 | `web-build-standards` | `scaffold.py` output, house defaults already met |
-| 4 | `copy-standards` | the words, checked for AI tells and empty sentences |
-| 5 | `copy-standards`, `origin.py` | `qa/origin.json`, showing nothing we wrote is already on another site |
+| 1 | `build-route` | where the site lives, and every page of the old one read |
+| 2 | `study-reference` | `direction.md`: three real sites found and measured, one direction, a layout and a picture for each section |
+| 3 | `web-build-standards` | the whole site built from `direction.md`, by `design-first.md` |
+| 4 | `web-build-standards`, `look.js` | `look.json` with no major, the full-page screenshots opened, and at least one more design pass |
+| 5 | `copy-standards`, `origin.py` | no AI tells, and `origin.json` showing nothing we wrote is already on another site |
 | 6 | `seo-complete`, `launch-files` | title, JSON-LD, sitemap, `favicon.ico`, `robots.txt`, `og:image` |
-| 7 | `responsive-qa` | `qa/rqa.json` and its screenshots, opened and looked at |
-| 8 | `security-pass` | `qa/security.json` and `qa/exposure.json` |
-| 9 | `production-ready` | `qa/ready.json` where there is source to read: the tier, and only what that tier needs |
+| 7 | `responsive-qa` | `findings.json` and its screenshots, opened and looked at |
+| 8 | `security-pass` | `security.json` and `exposure.json` |
+| 9 | `production-ready` | `ready.json` where there is source to read: the tier, and only what that tier needs |
 | 10 | `forms-and-leads` | one real test submission that arrived |
 | 11 | `fix-job --type build` | the gate, which refuses to close on a blocker |
 
@@ -408,7 +412,15 @@ only evidence that counts**. A passing build, a green curl and a clean
 `git diff` do not clear it, because a page can pass every technical check and
 still be visibly broken.
 
-It blocks at most once per turn, so it cannot loop. A reply that is honest
+A third tier covers a whole site. Asking for one is written down, and when the
+session has made pages and goes to answer, the gate looks for `direction.md`,
+`look.json` with no major, `findings.json`, `seo.json` and `security.json`,
+each newer than the request. What is missing is sent back as a list with the
+command for each. It lets go when they are all there, or when the reply says
+plainly which one could not be run and why.
+
+The claim check blocks at most once per turn, so it cannot loop, and the site
+check stops after six. A reply that is honest
 about not having checked is never blocked, and neither is a turn that changed
 nothing. `gatetest.py` covers every one of them and prints its own
 count, which is the only number worth quoting: this page said 83 for long
@@ -458,7 +470,7 @@ session start, the skill router that names the skills covering a request before
 the work starts, the context recorder, a guard on writes that land outside the
 project, and the claim gate.
 
-**1,985 checks across 38 test suites, all passing**, plus a full-file verifier
+**2,045 checks across 38 test suites, all passing**, plus a full-file verifier
 and a leak check. One total rather than a count per suite, because ten numbers
 drift ten ways and these were wrong in four places before anyone measured them
 again.

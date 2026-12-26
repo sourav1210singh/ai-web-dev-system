@@ -4,6 +4,8 @@
  *
  *   node look.js <spec.json>            judge a study already taken
  *   node look.js <spec.json> --json     machine readable
+ *   node look.js <spec.json> --out DIR  also write DIR/look.json, which is the
+ *                                       proof a build job and the gate read
  *
  * The rules this checks are not invented here. Every finding quotes the line
  * in web-build-standards it comes from, because a design opinion with no rule
@@ -40,7 +42,20 @@ const RULES = {
   rhythm: "section 3: section padding runs about 64px dense, 80-96px marketing",
   tell: "section 3, the default page: any one of these is a choice, three " +
         "or more together is a page nobody designed",
+  plain: "section 3, the plain page: any one of these is a choice, three or " +
+         "more together is a skeleton with the design still to do",
 };
+
+// What a browser falls back to when nobody chose a typeface.
+const FALLBACK = /^(system-ui|-apple-system|blinkmacsystemfont|segoe ui|arial|helvetica|helvetica neue|times|times new roman|serif|sans-serif|roboto|ui-sans-serif)$/i;
+
+/** The front page, or a long landing page. A contact page is meant to be short. */
+function isFront(url) {
+  try {
+    const p = new URL(url).pathname.replace(/index\.html?$/i, "");
+    return p === "/" || /^\/[a-z]{2}(-[a-z]{2})?\/?$/i.test(p);
+  } catch (e) { return true; }
+}
 
 function px(v) {
   const m = /^(-?[\d.]+)px$/.exec(String(v || "").trim());
@@ -67,7 +82,7 @@ function hues(str) {
   return out;
 }
 
-function judge(view) {
+function judge(view, url) {
   const t = view.tokens || {};
   const find = [];
   const add = (level, rule, what, detail) =>
@@ -204,6 +219,51 @@ function judge(view) {
     }
   }
 
+  // ---- section 3: the plain page ---------------------------------------
+  // Everything above finds something wrong, and a page with nothing on it has
+  // nothing wrong with it. The starter page scaffold.py writes, shipped as it
+  // stands, had 0 majors here: no picture, no typeface, three short sections
+  // on one white ground. The numbers are set below what careful sites were
+  // measured at, not at what they reach, so a quiet page still passes.
+  const m = t.media;
+  if (m && isFront(url)) {
+    const bare = [];
+    const plain = (what, detail) => {
+      bare.push(what);
+      add("MINOR", "plain", what, detail);
+    };
+    const pct = (x) => `${Math.round((x || 0) * 100)}%`;
+    if (m.firstScreen < 0.08) {
+      plain("no picture on the first screen",
+            `pictures cover ${pct(m.firstScreen)} of it`);
+    }
+    if (m.wholePage < 0.08) {
+      plain("hardly a picture on the page",
+            `${m.pieces} piece(s) covering ${pct(m.wholePage)} of it`);
+    }
+    const fam = ((t.type || {}).h1 || {}).family ||
+                ((t.families || [])[0] || {}).value || "";
+    if (!(t.fonts || []).length && FALLBACK.test(fam)) {
+      plain("no typeface was chosen", `headings fall back to ${fam}`);
+    }
+    const h1 = px(((t.type || {}).h1 || {}).size);
+    if (view.width >= 1200 && h1 !== null && h1 < 44 &&
+        !(sizes.length && Math.max(...sizes) >= 56)) {
+      plain("nothing on the page is large", `the h1 is ${h1}px at ${view.width}px`);
+    }
+    const screens = (t.documentHeight || 0) / ((t.viewport || {}).h || 900);
+    if (screens && screens < 4) {
+      plain("the page stops early", `${screens.toFixed(1)} screens long`);
+    }
+    if ((m.grounds || []).length === 1 && m.wholePage < 0.3) {
+      plain("one flat background from top to bottom", m.grounds[0].value);
+    }
+    if (bare.length >= 3) {
+      add("MAJOR", "plain", "reads as a skeleton, not a designed page",
+          `${bare.length} signals together: ${bare.join(", ")}`);
+    }
+  }
+
   const pads = (t.sectionPadding || []).map((s) => px(s.value))
     .filter((n) => n !== null && n > 0);
   if (pads.length) {
@@ -218,7 +278,7 @@ function judge(view) {
 
 function main() {
   const args = process.argv.slice(2);
-  const file = args.find((a) => !a.startsWith("--"));
+  const file = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--out");
   if (!file) {
     console.log(require("fs").readFileSync(__filename, "utf8")
       .split("*/")[0].replace(/^\/\*\*?/, "").replace(/^ \* ?/gm, ""));
@@ -237,7 +297,15 @@ function main() {
     process.exit(2);
   }
   const view = views.reduce((a, b) => (b.width > a.width ? b : a));
-  const findings = judge(view);
+  const findings = judge(view, spec.url);
+  const oi = args.indexOf("--out");
+  if (oi >= 0 && args[oi + 1]) {
+    fs.mkdirSync(args[oi + 1], { recursive: true });
+    fs.writeFileSync(require("path").join(args[oi + 1], "look.json"),
+      JSON.stringify({ url: spec.url, width: view.width,
+        major: findings.filter((f) => f.level === "MAJOR").length,
+        findings }, null, 2), "utf8");
+  }
 
   if (args.includes("--json")) {
     console.log(JSON.stringify({ url: spec.url, width: view.width, findings },
@@ -264,4 +332,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { judge, hues, px };
+module.exports = { judge, hues, px, isFront };

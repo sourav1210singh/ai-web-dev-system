@@ -572,11 +572,27 @@ function judgeSchema(blocks, pageText, kind) {
   return out;
 }
 
+const ORG_TYPE = /Organization|Business|Dentist|Physician|Store|Corporation|Restaurant|Contractor|Plumber|Electrician|Attorney|LegalService|MedicalClinic|Hospital/;
+
+/** Where to read the sitemap. A build served locally names the live domain in
+ *  robots.txt, as it must, and the file to check is the one beside it. */
+function sitemapUrl(robots, target) {
+  const named = (String(robots || "").match(/^sitemap\s*:\s*(\S+)/im) || [])[1];
+  if (!named) return target.origin + "/sitemap.xml";
+  try {
+    const u = new URL(named, target.origin);
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(target.hostname) &&
+        u.hostname !== target.hostname) return target.origin + u.pathname;
+    return u.href;
+  } catch { return target.origin + "/sitemap.xml"; }
+}
+
 /** The types a site is expected to carry somewhere, checked across the set. */
 function judgeSchemaCoverage(allTypes, inners) {
   const out = [];
   const have = new Set(allTypes);
-  if (!have.has("Organization") && !have.has("LocalBusiness")) {
+  // A subtype counts: Dentist and HomeAndConstructionBusiness are businesses.
+  if (![...have].some((t) => ORG_TYPE.test(t))) {
     out.push({ sev: "MAJOR", id: "ld-no-org",
                title: "No Organization or LocalBusiness anywhere on the site" });
   }
@@ -737,7 +753,7 @@ function judgeNap(pages) {
   for (const p of ok) {
     for (const n of ldNodes(p.ldBlocks || [])) {
       const types = TYPES_OF(n);
-      if (!types.some((t) => /LocalBusiness|Organization|.*Business|Dentist|Physician|Store/.test(t))) continue;
+      if (!types.some((t) => ORG_TYPE.test(t))) continue;
       if (n.telephone) schemaPhones.add(phoneKey(n.telephone));
       if (n.name) schemaNames.add(String(n.name).trim());
       if (n.address) addressNodes += 1;
@@ -1150,8 +1166,7 @@ async function run(url, opts) {
   } catch { /* a refusal here is fine */ }
 
   // 4. The sitemap.
-  const smUrl = (robotsBody.match(/^sitemap\s*:\s*(\S+)/im) || [])[1]
-    || target.origin + "/sitemap.xml";
+  const smUrl = sitemapUrl(robotsBody, target);
   const sm = { ok: false, count: 0, urls: [] };
   try {
     const r = await ctx.request.get(smUrl, { timeout: 25000, maxRedirects: 3 });
@@ -1368,7 +1383,7 @@ if (require.main === module) {
 }
 
 module.exports = { judgeTitle, judgeDescription, judgeH1, judgeVariants, isDevHost,
-                   parseLd, ldNodes, judgeSchema, judgeSchemaCoverage, judgeContent,
+                   parseLd, ldNodes, judgeSchema, judgeSchemaCoverage, sitemapUrl, judgeContent,
                    pageKind, siloOf, buildGraph, judgeInternalLinking,
                    judgeNap, phoneKey, opensAlike, wordsOf,
                    judgeCanonical, judgeRobots, judge404, judgeLinks,

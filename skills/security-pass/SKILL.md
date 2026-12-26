@@ -8,7 +8,7 @@ description: Check whether a site is safe to put live, measured rather than assu
 ## Run it
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\security-pass\security.js" <url> --out <project>\.claude-context\qa\security
+node "${CLAUDE_SKILL_DIR}/../security-pass/security.js" <url> --out <project>\.claude-context\qa\security
 ```
 
 It writes `security.md` and `security.json`, and exits 1 if anything it found is
@@ -163,7 +163,7 @@ Both halves are measurable. One of them by us, one of them only by the owner.
 ### Run the exposure pass
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\security-pass\exposure.js" <url> --out <project>\.claude-context\qa\exposure
+node "${CLAUDE_SKILL_DIR}/../security-pass/exposure.js" <url> --out <project>\.claude-context\qa\exposure
 ```
 
 It writes `exposure.md` and `exposure.json` and exits 1 on a blocker.
@@ -309,8 +309,8 @@ and what a client hears is where trust goes:
 ## Running the tests
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\security-pass\sectest.js"
-node "C:\Claude-Code\.ai-system\skills\security-pass\exposuretest.js"
+node "${CLAUDE_SKILL_DIR}/../security-pass/sectest.js"
+node "${CLAUDE_SKILL_DIR}/../security-pass/exposuretest.js"
 ```
 
 92 checks and 120 checks. In `exposuretest.js` the three to keep green above the

@@ -180,6 +180,24 @@ def tail_rows(path, nbytes=TAIL):
     return rows
 
 
+def typed_prompt(o):
+    """A user row that is a prompt, judged without the origin field."""
+    if o.get("type") != "user" or o.get("isMeta") or o.get("isSidechain") \
+            or o.get("origin"):
+        return False
+    c = (o.get("message") or {}).get("content")
+    if isinstance(c, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result"
+               for b in c):
+            return False
+        c = " ".join(str(b.get("text") or "") for b in c
+                     if isinstance(b, dict) and b.get("type") == "text")
+    c = str(c or "").strip()
+    return bool(c) and not c.startswith(
+        ("<", "[Request interrupted", "[SYSTEM NOTIFICATION",
+         "This session is being continued", "Caveat:"))
+
+
 def last_turn(rows):
     """Everything after the final human message."""
     idx = None
@@ -188,6 +206,14 @@ def last_turn(rows):
         if o.get("type") == "user" and o.get("origin", {}).get("kind") == "human":
             idx = i
             break
+    if idx is None:
+        # Not every surface writes origin. 24 of 108 sessions read on this
+        # machine had prompts and not one row marked human, and in all of them
+        # the gate returned here and looked like a pass.
+        for i in range(len(rows) - 1, -1, -1):
+            if typed_prompt(rows[i]):
+                idx = i
+                break
     if idx is None:
         return None, [], []
     ts = rows[idx].get("timestamp") or ""
@@ -447,6 +473,203 @@ def changed_something(tools):
                for n, i in tools)
 
 
+# --- a whole site was asked for ----------------------------------------
+# hook_skill_router.py writes this when the request is for a whole site. The
+# claim gate below asks "was anything looked at", and one screenshot answers
+# it, so a site could be built, glanced at and handed over with ten of eleven
+# steps never started. The first person to use the plugin on another account
+# got exactly that, and had to ask whether the rest had been done.
+BUILD_STATE = os.path.join(_HOOKS, ".build-state.json")
+PAGE_FILE = re.compile(r"(?i)\.(tsx|jsx|html?|vue|svelte|astro|php)$")
+# A page written from the shell is still a page written: a heredoc, a copy, or
+# the scaffold.
+PAGE_BASH = re.compile(r"(?i)(?:>|\btee\b|-FilePath|Set-Content)\s*[\"']?"
+                       r"([^\s\"'|;&<>]+\.(?:tsx|jsx|html?|vue|svelte|astro|php))\b"
+                       r"|(\bscaffold\.py\b)")
+PRUNE = {"node_modules", ".git", ".next", ".nuxt", ".output", "dist", "build",
+         "out", ".vercel", ".cache", "vendor", "__pycache__"}
+MAX_BLOCKS = 6
+BIG_TAIL = 96 * 1024 * 1024
+
+
+def pages_written(rows, since):
+    """Page files this session created after the request came in."""
+    out = []
+    for o in rows:
+        if o.get("type") != "assistant" or (o.get("timestamp") or "") < since:
+            continue
+        for b in (o.get("message", {}).get("content") or []):
+            if not isinstance(b, dict) or b.get("type") != "tool_use":
+                continue
+            inp = b.get("input") or {}
+            name = str(b.get("name") or "")
+            if name == "Write" and \
+                    PAGE_FILE.search(str(inp.get("file_path") or "")):
+                out.append(str(inp["file_path"]))
+            elif name.lower() in ("bash", "powershell"):
+                for m in PAGE_BASH.finditer(str(inp.get("command") or "")):
+                    out.append(m.group(1) or "")
+    return out
+
+
+def proof_on_disk(roots, started, budget=4.0):
+    """{file name: [paths]} for proof newer than the request.
+
+    Time-boxed, because a session can be sitting in a folder that holds every
+    project there is. The folders the pages were written to are read first.
+    """
+    want = {"direction.md", "look.json", "findings.json", "seo.json",
+            "security.json"}
+    got, seen, t0 = {}, set(), time.time()
+    for root in roots:
+        if not root or not os.path.isdir(root):
+            continue
+        base = os.path.abspath(root)
+        for dp, dn, fn in os.walk(base):
+            if dp in seen or time.time() - t0 > budget:
+                dn[:] = []
+                continue
+            seen.add(dp)
+            dn[:] = [d for d in dn if d not in PRUNE]
+            if dp[len(base):].count(os.sep) >= 7:
+                dn[:] = []
+            for f in fn:
+                if f in want:
+                    p = os.path.join(dp, f)
+                    try:
+                        if os.path.getmtime(p) >= started - 5:
+                            got.setdefault(f, []).append(p)
+                    except OSError:
+                        pass
+    return got
+
+
+def newest_json(paths):
+    try:
+        p = max(paths, key=os.path.getmtime)
+        return json.loads(io.open(p, encoding="utf-8").read())
+    except Exception:
+        return None
+
+
+def build_gaps(got):
+    """What a finished site build still owes, in the order to do it."""
+    skill = lambda *p: os.path.join(SYS, "skills", *p)
+    gaps = []
+    d = got.get("direction.md")
+    text = ""
+    if d:
+        try:
+            text = io.open(max(d, key=os.path.getmtime), encoding="utf-8",
+                           errors="ignore").read()
+        except OSError:
+            pass
+    links = len(set(re.findall(r"https?://[^\s)>\]|\"']+", text)))
+    if len(text) < 800 or links < 3:
+        gaps.append(("direction.md", "the design was never decided: "
+                     "direction.md with three real reference sites, one "
+                     "direction and a layout for each section. Read %s and "
+                     "redesign the page from it, do not write the file up "
+                     "afterwards to fit the page you have"
+                     % skill("web-build-standards", "design-first.md")))
+    look = newest_json(got.get("look.json") or [])
+    if not isinstance(look, dict) or "major" not in look:
+        gaps.append(("look.json", "nobody measured whether it looks designed: "
+                     "node \"%s\" <url> --out <dir>/look --full  then  "
+                     "node \"%s\" <dir>/look/spec.json --out <dir>/look"
+                     % (skill("study-reference", "study.js"),
+                        skill("web-build-standards", "look.js"))))
+    elif look.get("major"):
+        what = "; ".join("%s (%s)" % (f.get("what"), f.get("detail"))
+                         for f in look.get("findings") or []
+                         if f.get("level") == "MAJOR")
+        gaps.append(("look.json", "look.js still reports %s major: %s"
+                     % (look["major"], what[:400])))
+    for f, why, tool in (
+            ("findings.json", "no responsive pass at the six widths",
+             ("responsive-qa", "rqa.js")),
+            ("seo.json", "no SEO pass", ("seo-complete", "seo.js")),
+            ("security.json", "no security pass",
+             ("security-pass", "security.js"))):
+        if f not in got:
+            gaps.append((f, "%s: node \"%s\" <url> --out <dir>/%s"
+                         % (why, skill(*tool), tool[0])))
+    return gaps
+
+
+OWNED_UP = re.compile(
+    r"(?i)(not (run|done|checked|tested|measured)|did not run|could not|"
+    r"couldn't|skipped|left out|nahi (chala|hua|kiya|ho (paya|saka))|baaki)")
+
+
+def check_build(sid, cwd, tpath, rows, final, tools):
+    """The reason to hold this reply, or None."""
+    try:
+        state = json.loads(io.open(BUILD_STATE, encoding="utf-8").read())
+    except Exception:
+        return None
+    b = state.get(sid)
+    if not b or b.get("blocks", 0) >= MAX_BLOCKS:
+        return None
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(b["started"] - 5))
+    pages = pages_written(rows, since)
+    if not pages:
+        # A long build with screenshots in it outgrows the usual tail, and the
+        # pages were written early.
+        pages = pages_written(tail_rows(tpath, BIG_TAIL), since)
+    # Nothing built yet, so there is nothing to hold: a question before the
+    # work, a Lovable prompt, or a WordPress job that writes no page here.
+    if not pages:
+        return None
+    if not (changed_something(tools) or find_claim(prose_only(final))):
+        return None
+    roots = []
+    for p in pages:
+        if not os.path.isabs(p):
+            continue                      # relative to a shell we cannot see
+        d = os.path.dirname(p)
+        for _ in range(3):
+            if d not in roots and d.count(os.sep) + d.count("/") >= 3:
+                roots.append(d)
+            d = os.path.dirname(d)
+    roots.sort(key=len, reverse=True)
+    gaps = build_gaps(proof_on_disk(roots[:8] + [cwd, b.get("cwd")],
+                                    b["started"]))
+    if not gaps:
+        state.pop(sid, None)
+        save_build(state)
+        heartbeat("Gate", "build proof is all on disk")
+        return None
+    now_open = sorted(k for k, _ in gaps)
+    # Held once whatever the reply says, because "shall I run the rest?" is the
+    # failure this exists for. After that it is held while the list is getting
+    # shorter, and let go once it is not and the reply says what is missing: a
+    # machine with no browser must be able to finish.
+    if b.get("blocks") and b.get("open") == now_open and OWNED_UP.search(final):
+        heartbeat("Gate", "build incomplete, and the reply says so")
+        return None
+    b["blocks"] = b.get("blocks", 0) + 1
+    b["open"] = now_open
+    save_build(state)
+    return (
+        "A whole site was asked for and it is not finished. Still owed, in "
+        "this order:\n\n%s\n\nDo these now, in this turn. Do not ask whether "
+        "to, and do not hand the page over as a first version: the person "
+        "asked once, for the whole thing. Serve the site locally if it has no "
+        "URL yet. When a check finds something, fix the page and run it "
+        "again.\n\nIf one of them truly cannot run here, or the person asked "
+        "for less than a finished site, say which are missing and why, in the "
+        "reply itself. That answer is allowed."
+        % "\n".join("%d. %s" % (i, t) for i, (_, t) in enumerate(gaps, 1)))
+
+
+def save_build(state):
+    try:
+        io.open(BUILD_STATE, "w", encoding="utf-8").write(json.dumps(state))
+    except OSError:
+        pass
+
+
 def main():
     raw = sys.stdin.read()
     # Strip a byte order mark before parsing. Every one of the 123 GATE ERROR
@@ -506,10 +729,23 @@ def main():
             if not resolve_folder(cwd, c.ROOT):
                 return
 
-    ts, texts, tools = last_turn(tail_rows(tpath))
+    rows = tail_rows(tpath)
+    ts, texts, tools = last_turn(rows)
+    if not ts and os.path.getsize(tpath) > TAIL:
+        # One long turn, a whole site with its screenshots, pushes its own
+        # prompt out of the tail. That is the turn that most needs checking.
+        rows = tail_rows(tpath, BIG_TAIL)
+        ts, texts, tools = last_turn(rows)
     if not ts or not texts:
         return
     final = texts[-1]
+
+    owed = check_build(sid, cwd, tpath, rows, final, tools)
+    if owed:
+        heartbeat("Gate", "BLOCKED: site build not finished")
+        log("BLOCKED  site build not finished")
+        sys.stdout.write(json.dumps({"decision": "block", "reason": owed}))
+        return
 
     # already blocked this exact turn: never loop
     try:

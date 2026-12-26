@@ -1,18 +1,20 @@
 ---
 name: fix-job
-description: Run client site work end to end as a job with state, of five types, fix (something live is wrong), intake (a new client, read only), golive (the launch gate), drop (rankings or traffic fell, diagnose first) and watch (a weekly check that reports only what changed). Use when a client reports a problem, when a new client arrives, before any launch, or when picking up unfinished work. Triggers on "fix karo", "ye issue hai", "client ne bola hai", "form kaam nahi kar raha", "naya client", "new client", "intake", "go live", "launch", "live karna hai", "job", "resume", "watch", "traffic down", "traffic gir gaya", "ranking gir gayi", "penalty", "algorithm update", "organic drop", "leads kam ho gaye", "monitor karo", "sab theek chal raha hai", "leads aa rahe hain", "weekly check". It owns "go live", so the launch gate runs site-recon, migration-parity, responsive-qa, launch-files and security-pass as its checks and those do not need calling separately.
+description: Run client site work end to end as a job with state, of six types, fix (something live is wrong), build (a new or rebuilt site), intake (a new client, read only), golive (the launch gate), drop (rankings or traffic fell, diagnose first) and watch (a weekly check that reports only what changed). Use when a client reports a problem, when a new client arrives, before any launch, or when picking up unfinished work. Triggers on "fix karo", "ye issue hai", "client ne bola hai", "form kaam nahi kar raha", "naya client", "new client", "intake", "go live", "launch", "live karna hai", "job", "resume", "watch", "traffic down", "traffic gir gaya", "ranking gir gayi", "penalty", "algorithm update", "organic drop", "leads kam ho gaye", "monitor karo", "sab theek chal raha hai", "leads aa rahe hain", "weekly check". It owns "go live", so the launch gate runs site-recon, migration-parity, responsive-qa, launch-files and security-pass as its checks and those do not need calling separately.
 ---
 
 # Client work, run as a job
 
-Three types, one runner. They differ in what they check, whether they stop at
+Six types, one runner. They differ in what they check, whether they stop at
 a gate, and what they refuse to do.
 
 | Type | For | Gate | Refuses |
 |---|---|---|---|
 | `fix` | something live is wrong | yes | nothing, but verify fails on a regression |
 | `intake` | a new client, before touching anything | no | it changes nothing at all |
+| `build` | making or rebuilding a site, with `--old-url` when there is an old one | yes | to close while a blocker stands |
 | `golive` | the launch gate | yes | to close while a blocker stands |
+| `drop` | rankings or traffic fell | no | it changes nothing until the cause is known |
 | `watch` | a site that is already live, run again weekly | no | nothing; it reports only what changed |
 
 ```bash
@@ -70,9 +72,9 @@ form that quietly disappeared was found when the client asked where the leads
 had gone, and that is exactly what a schedule exists to prevent.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\fix-job\watchrun.py" --dry-run
-python "C:\Claude-Code\.ai-system\skills\fix-job\watchrun.py" --status
-python "C:\Claude-Code\.ai-system\skills\fix-job\watchrun.py" --schedule
+python "${CLAUDE_SKILL_DIR}/../fix-job/watchrun.py" --dry-run
+python "${CLAUDE_SKILL_DIR}/../fix-job/watchrun.py" --status
+python "${CLAUDE_SKILL_DIR}/../fix-job/watchrun.py" --schedule
 ```
 
 `watchrun.py` finds every open watch job in every project, runs them, writes
@@ -122,8 +124,8 @@ only the account owner can test.
 ### The way back
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\fix-job\rollback.py" <project> --build
-python "C:\Claude-Code\.ai-system\skills\fix-job\rollback.py" <project>
+python "${CLAUDE_SKILL_DIR}/../fix-job/rollback.py" <project> --build
+python "${CLAUDE_SKILL_DIR}/../fix-job/rollback.py" <project>
 ```
 
 `--build` writes `<project>\.claude-context\rollback.json`, filling in what the
@@ -249,7 +251,7 @@ tell the client. Done one prompt at a time, steps get skipped. Run as a job,
 the state survives and nothing is forgotten.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\fix-job\job.py" new "<name>" --domain <d> --dir "<project folder>"
+python "${CLAUDE_SKILL_DIR}/../fix-job/job.py" new "<name>" --domain <d> --dir "<project folder>"
 ```
 
 The job file lives in that client's own `.claude-context/jobs/`, so it belongs
@@ -276,7 +278,8 @@ it. The user pastes it and presses enter. See `lovable-prompting`.
 session they opened, reads everything the task touches before changing
 anything, and never enters a credential. See `wordpress-work`.
 
-**Direct build:** no gate. Claude does the work.
+**Direct build:** nobody else has to act, so it does not wait for a person. A
+`build` job still refuses to close while a blocker stands.
 
 When the user says their part is done: `job.py resume <id>`. The job picks up
 at verify with the before state still on disk, so nothing has to be explained

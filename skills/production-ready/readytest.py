@@ -150,6 +150,11 @@ def main():
                   "node_modules/x/i.js": "const k = VITE_BAD_SECRET;",
                   "src/a.test.ts": "const k = VITE_TEST_SECRET;"})
         tiers = [R.assess(x)["tier"] for x in (b, l_, a)]
+        h = os.path.join(tmp, "handler")
+        write(h, {"api/enquiry.js": "module.exports = async (req, res) => {"
+                                    " if (req.method !== 'POST') return; };"})
+        ok("a plain page with a handler behind its form takes leads",
+           R.assess(h)["tier"] == "lead", R.assess(h)["tier"])
         ok("the tier comes from the source", tiers == ["brochure", "lead", "app"], tiers)
         n = [len(R.assess(x)["do"]) for x in (b, l_, a)]
         ok("and a bigger tier has more to do", n[0] < n[1] < n[2] < 32, n)

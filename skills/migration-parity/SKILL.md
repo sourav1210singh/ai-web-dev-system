@@ -18,7 +18,7 @@ simply missing a section.
 ## Run it
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\migration-parity\parity.py" <old> <new> --out <project>\.claude-context\qa
+python "${CLAUDE_SKILL_DIR}/../migration-parity/parity.py" <old> <new> --out <project>\.claude-context\qa
 ```
 
 Both arguments are a URL **or** a saved HTML file. For a whole site, put the

@@ -317,6 +317,16 @@ ok("no Organization anywhere on the site is a major finding",
    sevOf(S.judgeSchemaCoverage(["WebSite"], 3), "ld-no-org") === "MAJOR");
 ok("LocalBusiness satisfies the Organization requirement",
    !has(S.judgeSchemaCoverage(["LocalBusiness", "WebSite"], 0), "ld-no-org"));
+ok("a kind of business counts as a business",
+   !has(S.judgeSchemaCoverage(["HomeAndConstructionBusiness"], 0), "ld-no-org"));
+{
+  const at = (r, u) => S.sitemapUrl(r, new URL(u));
+  const named = "User-agent: *\nSitemap: https://live.example/sitemap.xml";
+  ok("a local build is read beside itself, not on the live domain",
+     at(named, "http://127.0.0.1:80/") === "http://127.0.0.1/sitemap.xml");
+  ok("a live site is read where robots.txt says",
+     at(named, "https://www.live.example/") === "https://live.example/sitemap.xml");
+}
 ok("no BreadcrumbList with inner pages present is reported",
    has(S.judgeSchemaCoverage(["Organization", "WebSite"], 4), "ld-no-breadcrumb"));
 ok("a site with no inner pages is not asked for breadcrumbs",

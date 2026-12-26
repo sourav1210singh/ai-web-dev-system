@@ -321,6 +321,9 @@ EVIDENCE = [
     (APP, "money moves", re.compile(
         r"from\s+['\"](?:npm:)?stripe|@stripe/|razorpay|@paddle/|loadStripe", re.I)),
     (LEAD, "something is stored", re.compile(r"\.(?:insert|upsert)\(|prisma\.\w+\.create")),
+    (LEAD, "a server handler takes a message", re.compile(
+        r"method\s*[!=]==?\s*['\"]POST['\"]|"
+        r"export\s+(?:async\s+)?function\s+(?:POST|onRequestPost)\b")),
     (LEAD, "a form is submitted", re.compile(r"onSubmit=|<form\b")),
 ]
 

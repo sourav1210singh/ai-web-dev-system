@@ -222,6 +222,18 @@ def main():
         ok("a www domain does not report its own sitemap as foreign",
            "WRONG DOMAIN" not in check.row(w)["robots"],
            check.row(w)["robots"])
+        # A build that is not live yet. It names the live domain, as it must.
+        lo = "http://127.0.0.1:8790"
+        check.get = fake_transport({
+            lo + "/robots.txt": (200, "Sitemap: https://example.com/sitemap.xml\n"),
+            lo + "/llms.txt": (200, "https://x.lovable.app/about\n"),
+        })
+        r = check.row(lo)
+        ok("a local build can be read before it is live",
+           r["robots"].startswith("ok") and "WRONG" not in r["robots"],
+           r["robots"])
+        ok("and a preview address left in it is still caught",
+           "lovable.app" in r["llms"], r["llms"])
     finally:
         check.get = real_get
 

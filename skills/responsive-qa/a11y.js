@@ -149,6 +149,8 @@ function srChecks() {
   const nameOf = (e) => (e.getAttribute("aria-label") ||
     (e.getAttribute("aria-labelledby") &&
       (document.getElementById(e.getAttribute("aria-labelledby")) || {}).textContent) ||
+    [...(e.labels || [])].map((l) => l.textContent).join(" ") ||
+    (/^(submit|button|reset)$/.test(e.type) && e.value) ||
     e.textContent || e.getAttribute("title") || e.getAttribute("alt") ||
     (e.querySelector("img") && e.querySelector("img").alt) || "").trim();
   const unnamed = focusables.filter((e) => shown(e) && !nameOf(e) &&

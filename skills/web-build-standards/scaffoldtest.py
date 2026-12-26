@@ -357,6 +357,17 @@ try:
         ok("the scaffold passes it with no blocker or major",
            not bad, [f.get("kind") for f in bad] or "clean at 390 and 1440")
 
+        # The scaffold is wiring. If this ever goes green on the look check,
+        # one layout is being handed to every client.
+        st = os.path.join(qa, "study")
+        run_node("study-reference/study.js", base, st)
+        lk = subprocess.run(["node", os.path.join(HERE, "look.js"),
+                             os.path.join(st, "spec.json"), "--out", st],
+                            capture_output=True, text=True, encoding="utf-8")
+        ok("the look check calls the bare scaffold a skeleton",
+           lk.returncode == 1 and "reads as a skeleton" in lk.stdout,
+           lk.stdout[-160:])
+
         wide = r["viewports"][-1]
         hero = (wide.get("scale") or {}).get("hero") or {}
         ok("and the hero is not mostly empty space",

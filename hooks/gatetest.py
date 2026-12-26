@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Does the claim gate fire exactly when it should, and never otherwise?"""
-import atexit, io, json, os, re, shutil, subprocess, sys, tempfile
+import atexit, io, json, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SYS = os.path.dirname(HERE)
@@ -678,6 +678,104 @@ def main():
        pj.returncode == 0 and not (pj.stderr or b"").strip(),
        "rc=%d %s" % (pj.returncode,
                      (pj.stderr or b"").decode("utf-8", "replace")[:70]))
+
+    # ------------------------------------------- a whole site was asked for
+    # One screenshot used to answer for the entire chain.
+    bs = os.path.join(HERE, ".build-state.json")
+    kept = io.open(bs, encoding="utf-8").read() if os.path.isfile(bs) else None
+    site = os.path.join(TEST_FOLDER, "site")
+    os.makedirs(site, exist_ok=True)
+    page = os.path.join(site, "index.html")
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + 1))
+    LOOKED = ("mcp__Claude_Browser__computer", {"action": "screenshot"})
+    WP = ("Write", {"file_path": page, "content": "<h1>x</h1>"})
+
+    def arm(sid):
+        io.open(bs, "w", encoding="utf-8").write(json.dumps(
+            {sid: {"started": time.time() - 1, "cwd": TEST_FOLDER, "blocks": 0}}))
+
+    def put(name, body):
+        io.open(os.path.join(site, name), "w", encoding="utf-8").write(body)
+
+    try:
+        bt = os.path.join(tmp, "build.jsonl")
+        transcript(bt, "The site is done, I looked at it.", [WP, LOOKED], ts=now)
+        _, blocked, why, _ = run(bt, sid="nobuild")
+        ok("a page nobody asked to be a whole site is judged as before",
+           not blocked, why[:60])
+        arm("b1")
+        _, blocked, why, _ = run(bt, sid="b1")
+        ok("one screenshot no longer answers for a whole site",
+           blocked and "direction.md" in why and "look.js" in why
+           and "rqa.js" in why and "security.js" in why, why[:80])
+        transcript(bt, "Shall I run the remaining checks?", [WP, LOOKED], ts=now)
+        # The same turn with its prompt pushed out of the usual tail by
+        # screenshots, and with no origin field, as some surfaces write it.
+        arm("b9")
+        head, body = io.open(bt, encoding="utf-8").read().splitlines()
+        pad = json.dumps({"type": "user", "timestamp": now, "message": {
+            "role": "user", "content": [{"type": "tool_result", "content":
+                                         "x" * 1000000}]}})
+        long = os.path.join(tmp, "long.jsonl")
+        io.open(long, "w", encoding="utf-8").write(
+            "\n".join([head] + [pad] * 9 + [body]) + "\n")
+        ok("a long build whose prompt left the tail is still held",
+           run(long, sid="b9")[1])
+        bare = json.loads(head)
+        bare.pop("origin")
+        io.open(long, "w", encoding="utf-8").write(
+            json.dumps(bare) + "\n" + body + "\n")
+        arm("b10")
+        ok("and so is one from a surface that does not mark who typed",
+           run(long, sid="b10")[1])
+        arm("b2")
+        ok("nor does asking whether to do the rest", run(bt, sid="b2")[1])
+        transcript(bt, "Done.", [("Bash", {"command":
+                   "cat > index.html <<'E'\n<h1>x</h1>\nE"}), LOOKED], ts=now)
+        arm("b3")
+        ok("a page written from the shell counts as a page", run(bt, sid="b3")[1])
+        transcript(bt, "Which city should the page name?", [], ts=now)
+        arm("b4")
+        ok("a question before anything is built is not held",
+           not run(bt, sid="b4")[1])
+
+        transcript(bt, "Done. The checks did not run here, there is no browser.",
+                   [WP, LOOKED], ts=now)
+        arm("b5")
+        first = run(bt, sid="b5")[1]
+        ok("held once, then let go when it says what is missing and why",
+           first and not run(bt, sid="b5")[1])
+
+        put("direction.md", "x " * 500 + " https://a.test https://b.test")
+        for f in ("findings.json", "seo.json", "security.json"):
+            put(f, "{}")
+        put("look.json", json.dumps({"major": 1, "findings": [
+            {"level": "MAJOR", "what": "reads as a skeleton", "detail": "6"}]}))
+        transcript(bt, "The site is done.", [WP, LOOKED], ts=now)
+        arm("b6")
+        _, blocked, why, _ = run(bt, sid="b6")
+        ok("a look check with a major standing is not proof, and is quoted",
+           blocked and "reads as a skeleton" in why, why[:200])
+        ok("nor is a direction with two references", "three real" in why)
+        ok("what is on disk is not asked for again", "rqa.js" not in why)
+        put("look.json", json.dumps({"major": 0, "findings": []}))
+        put("direction.md", "x " * 500 + " https://a.test https://b.test "
+                            "https://c.test")
+        arm("b7")
+        _, blocked, why, _ = run(bt, sid="b7")
+        ok("with every proof on disk the reply goes out", not blocked, why[:200])
+        ok("and the session is let go of",
+           "b7" not in json.loads(io.open(bs, encoding="utf-8").read()))
+        for f in os.listdir(site):
+            os.utime(os.path.join(site, f), (1, 1))
+        arm("b8")
+        ok("proof left over from last week does not count", run(bt, sid="b8")[1])
+    finally:
+        if kept is None:
+            if os.path.isfile(bs):
+                os.remove(bs)
+        else:
+            io.open(bs, "w", encoding="utf-8").write(kept)
 
     # --------------------------------------- the log says what the gate DID
     # log() was called from one place, the error handler, so the file recorded

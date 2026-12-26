@@ -17,7 +17,7 @@ does this site have a use for**.
 ## Run it first
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\production-ready\ready.py" <project-dir> \
+python "${CLAUDE_SKILL_DIR}/../production-ready/ready.py" <project-dir> \
   --out <project>\.claude-context\qa\ready
 ```
 

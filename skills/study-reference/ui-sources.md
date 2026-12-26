@@ -6,7 +6,8 @@ standard. This file is the standard: open real work first, pick a direction,
 then measure it.
 
 **The rule. Before building any page, open three to five references, choose one
-direction with the user, and measure it with `study.js` into `DESIGN.md`.**
+direction, with the user if they are choosing and by yourself if the request
+was one line, and measure it with `study.js` into `DESIGN.md`.**
 Never build from an impression of a site. `study-reference` exists because the
 numbers are what make a reference feel the way it does.
 
@@ -116,7 +117,7 @@ licence goes in the project record with who it was bought for.
 ## 5. What happens after the pick
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\study-reference\study.js" <url> --out <project>\.claude-context\reference
+node <this folder>/study.js <url> --out <project>\.claude-context\reference
 ```
 
 That writes `spec.md`, `spec.json`, `DESIGN.md` and a screenshot per width.

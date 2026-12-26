@@ -23,5 +23,6 @@ a11y/
 perf/
 crossbrowser/
 .router-cache.json
+.build-state.json
 review-briefs/
 evals/results/

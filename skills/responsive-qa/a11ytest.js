@@ -62,7 +62,7 @@ const CLEAN = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   <button type="button">A named button</button>
   <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="A dot">
   <p>Body copy.</p>
-</main>
+<label for="nm">Name</label><input id="nm" name="nm"></main>
 <footer><p>Footer.</p></footer>
 </body></html>`;
 

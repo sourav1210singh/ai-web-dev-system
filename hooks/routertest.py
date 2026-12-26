@@ -232,6 +232,51 @@ def main():
     ok("and a real lead, not a form that merely submits",
        "test submission that arrived" in ctx)
 
+    # The first request the plugin got on another account, 26 Dec 2026, typed
+    # exactly like this. The hook printed nothing and an ordinary page came
+    # back. Each of these is a way people ask for a site to be done again.
+    for q in ["is website ko redeveloed karo https://example.com",
+              "is website ko redevelop karo\nhttps://example.com/a/long/path?x=1",
+              "https://example.com isko naya banao",
+              "is website ko dobara banao https://example.com",
+              "revamp https://example.com", "is site ko firse banao",
+              "make this site modern, re design it",
+              u"\u0907\u0938 \u0935\u0947\u092c\u0938\u093e\u0907\u091f \u0915\u094b"
+              u" \u0930\u0940\u0921\u0947\u0935\u0932\u092a \u0915\u0930\u094b"]:
+        ok("a redo request starts the whole chain: %s" % ascii(q)[:44],
+           "is one job" in run(q)[1])
+    for q in ["is website ko check karo https://example.com",
+              "site ka naya title likh do", "naya task banao",
+              "developer ko website ka access do", "resend the site report",
+              "website ke liye reply banao"]:
+        ok("and a small one does not: %r" % q[:40], not R.build_request(q))
+    ok("the plan says to design it, by the file that says how",
+       "direction.md" in ctx and "design-first.md" in ctx
+       and "choose them yourself" in ctx)
+    ok("the proof it names for the widths is the file rqa.js really writes",
+       "findings.json" in ctx and "rqa.json" not in ctx)
+    long = "website " + "ka form dekho aur batao " * 4000
+    t0 = time.time(); R.build_request(long)
+    ok("a very long voice note does not hold the prompt up",
+       time.time() - t0 < 1.0, "%.2fs" % (time.time() - t0))
+
+    keep = R.BUILD_STATE
+    d = tempfile.mkdtemp(prefix="routertest_")
+    try:
+        R.BUILD_STATE = os.path.join(d, "s.json")
+        R.arm_gate("abc", "C:/x")
+        st = json.loads(io.open(R.BUILD_STATE, encoding="utf-8").read())
+        ok("a whole-site request is written down for the Stop hook",
+           st["abc"]["cwd"] == "C:/x" and st["abc"]["blocks"] == 0, st)
+        R.arm_gate("", "C:/x")
+        ok("no session, nothing written",
+           len(json.loads(io.open(R.BUILD_STATE, encoding="utf-8").read())) == 1)
+    finally:
+        R.BUILD_STATE = keep
+    ok("a small edit that mentions a landing page does not arm it",
+       R.plan_for("landing page ka title badlo") is not None
+       and not R.whole_site("landing page ka title badlo"))
+
     # The build chain says it only where there is source, because a WordPress
     # page has none and a step that cannot be done gets faked.
     ok("what happens behind the page is in the chain, where there is source",
@@ -294,6 +339,8 @@ def main():
         "The form status was pending",
         "[Image: source: C:\\tmp\\form-status.png]",
         "<ci-monitor-event>\nform check status: failing\n</ci-monitor-event>",
+        "Another Claude session sent a message:\n<agent-message from=\"a1\">\n"
+        "website dobara ban gayi, redesign form status\n</agent-message>",
     ]:
         rc, ctx, err = run(junk)
         ok("silent on harness input %r" % junk[:26], ctx == "" and rc == 0,

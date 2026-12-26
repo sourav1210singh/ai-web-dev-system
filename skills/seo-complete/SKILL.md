@@ -345,7 +345,7 @@ Never apply one country's search volumes to another country's pages.
 ## Before claiming the SEO work is done
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\seo-complete\seo.js" <url> \
+node "${CLAUDE_SKILL_DIR}/../seo-complete/seo.js" <url> \
   --out <project>\.claude-context\qa\seo [--pages 25] [--no-links]
 ```
 

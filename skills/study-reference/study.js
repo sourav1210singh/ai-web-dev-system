@@ -204,6 +204,89 @@ function readTokens() {
   };
 }
 
+// ------------------------------------------------------------- in-page: media
+/**
+ * How much of the page is picture, and how many different grounds it uses.
+ *
+ * Everything else here describes what is on the page. This describes what is
+ * missing from a page nobody designed: it is all text on one flat colour. The
+ * starter page this system ships had no picture, no typeface of its own and
+ * three short sections, and look.js passed it with no major, because every
+ * rule it had was about something being wrong and an empty page has nothing
+ * wrong with it.
+ *
+ * Covered area is counted on a grid rather than by adding rectangles up, so a
+ * photo inside a frame inside a background is counted once.
+ */
+function readMedia() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const CELL = 40;
+  const docH = Math.min(document.documentElement.scrollHeight, 30000);
+  const cols = Math.ceil(vw / CELL), rows = Math.ceil(docH / CELL);
+  const grid = new Uint8Array(cols * rows);
+  const y0 = window.scrollY;
+  const mark = (r) => {
+    const a = Math.max(0, Math.floor(r.left / CELL));
+    const b = Math.min(cols, Math.ceil(r.right / CELL));
+    const c = Math.max(0, Math.floor((r.top + y0) / CELL));
+    const d = Math.min(rows, Math.ceil((r.bottom + y0) / CELL));
+    for (let y = c; y < d; y++) for (let x = a; x < b; x++) grid[y * cols + x] = 1;
+  };
+  let pieces = 0;
+  for (const el of document.querySelectorAll("body *")) {
+    const tag = el.tagName.toLowerCase();
+    if (el.parentElement && el.parentElement.closest("svg")) continue;
+    const isMedia = /^(img|video|canvas|svg|model-viewer)$/.test(tag);
+    const cs = getComputedStyle(el);
+    const bg = /url\(/.test(cs.backgroundImage);
+    if (!isMedia && !bg) continue;
+    if (cs.visibility === "hidden" || cs.display === "none") continue;
+    const r = el.getBoundingClientRect();
+    // An icon is not a picture. Neither is a hairline texture strip.
+    if (r.width < 120 || r.height < 90) continue;
+    pieces++;
+    mark(r);
+  }
+  const share = (from, to) => {
+    let n = 0, all = 0;
+    for (let y = Math.max(0, from); y < Math.min(rows, to); y++) {
+      for (let x = 0; x < cols; x++) { all++; n += grid[y * cols + x]; }
+    }
+    return all ? +(n / all).toFixed(3) : 0;
+  };
+  // The ground a visitor sees on each screen, read down the left margin where
+  // there is rarely anything but background. Off the section elements it would
+  // be wrong, because the colour is as often on a wrapper or on a child.
+  const wide = [];
+  for (const el of document.querySelectorAll("html, body, body *")) {
+    const r = el.getBoundingClientRect();
+    if (r.left > 8 || r.width < vw * 0.9 || r.height < 40) continue;
+    const cs = getComputedStyle(el);
+    const c = cs.backgroundColor;
+    if (cs.position === "fixed" || !c || /,\s*0\)$/.test(c)) continue;
+    wide.push({ c, top: r.top + y0, bottom: r.bottom + y0, area: r.width * r.height });
+  }
+  const grounds = {};
+  const steps = Math.min(40, Math.max(1, Math.round(docH / (vh / 2))));
+  for (let i = 0; i < steps; i++) {
+    const y = (docH / steps) * (i + 0.5);
+    let best = null, bestArea = Infinity;
+    for (const w of wide) {
+      if (w.top > y || w.bottom < y || w.area > bestArea) continue;
+      best = w.c; bestArea = w.area;
+    }
+    const k = best || "none";
+    grounds[k] = (grounds[k] || 0) + 1;
+  }
+  return {
+    pieces,
+    firstScreen: share(0, Math.round(vh / CELL)),
+    wholePage: share(0, rows),
+    grounds: Object.keys(grounds).map((k) => ({ value: k, count: grounds[k] }))
+      .sort((a, b) => b.count - a.count),
+  };
+}
+
 // ------------------------------------------------------------- in-page: tells
 /**
  * The signals that make a page read as a model's default, counted.
@@ -645,6 +728,7 @@ async function studyWidth(ctx, url, w, outDir, fullPage) {
   const before = await page.evaluate(markBelowFold);
   const tokens = await page.evaluate(readTokens);
   tokens.tells = await page.evaluate(readTells);
+  tokens.media = await page.evaluate(readMedia);
   const motion = await page.evaluate(readMotion);
   const hoverBefore = await page.evaluate(readHover);
 
@@ -833,6 +917,11 @@ function buildReport(url, views, reduced) {
       `${t.images.count} images, ${t.images.withSrcset} with srcset, ` +
       `${t.images.lazy} lazy. Formats: ${t.images.formats.join(", ") || "-"}. ` +
       `Aspect ratios: ${t.images.ratios.join(", ") || "-"}.`);
+    if (t.media) {
+      L.push(``, `Pictures cover ${Math.round(t.media.firstScreen * 100)}% of the ` +
+        `first screen and ${Math.round(t.media.wholePage * 100)}% of the page, ` +
+        `over ${t.media.grounds.length} background colour(s).`);
+    }
     L.push(``, `Screenshot: \`${path.basename(v.screenshot)}\``, ``, `---`, ``);
   }
 

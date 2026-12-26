@@ -29,7 +29,7 @@ how a standing instruction gets broken.
 ## Stage 1: inventory and extract, before any opinion
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\project-intake\materials.py" "<folder>" \
+python "${CLAUDE_SKILL_DIR}/../project-intake/materials.py" "<folder>" \
   --site https://<live-domain>/ --out "<project>\materials"
 ```
 
@@ -44,7 +44,7 @@ and the summary line has none of them.
 **And the text is not the document.** Render every one of them and look:
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\verify-before-claiming\render.py" "<folder>"\* \
+python "${CLAUDE_SKILL_DIR}/../verify-before-claiming/render.py" "<folder>"\* \
   --out "<project>\rendered" --pages all
 ```
 
@@ -58,7 +58,7 @@ schedule in it, and nothing would have said so. Follow `verify-before-claiming`.
 ## Stage 2: the recording, if there is one
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\meeting-intake\meeting.py" <video> \
+python "${CLAUDE_SKILL_DIR}/../meeting-intake/meeting.py" <video> \
   --transcript <file> --out "<project>\meeting-<date>" --every 90
 ```
 
@@ -73,7 +73,7 @@ This is the trap, and it arrives often: an old PDF and an updated doc, or a
 scope and a revised scope. The script reports when it sees more than one.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\project-intake\materials.py" --diff \
+python "${CLAUDE_SKILL_DIR}/../project-intake/materials.py" --diff \
   "<project>\materials\text\<old>.txt" "<project>\materials\text\<new>.txt"
 ```
 

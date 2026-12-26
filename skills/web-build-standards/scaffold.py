@@ -706,7 +706,10 @@ def main():
     for f in files:
         print("  " + f)
     print("\nRead README.md first. It lists what has to be replaced before this\n"
-          "goes near a client, starting with every PLACEHOLDER figure.")
+          "goes near a client, starting with every PLACEHOLDER figure.\n\n"
+          "This is the wiring, not the design. look.js calls it a skeleton as\n"
+          "it stands. Write direction.md first, by design-first.md, and replace\n"
+          "the body of every page with it.")
     return 0
 
 

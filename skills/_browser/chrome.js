@@ -379,6 +379,8 @@ class BrowserContext {
  * with node's own fetch. These calls never needed a browser: they are HTTP
  * requests whose status and headers are the whole answer.
  */
+const MAX_BODY = 20 * 1024 * 1024;
+
 class APIRequest {
   constructor(opts) { this._opts = opts || {}; }
 
@@ -395,14 +397,33 @@ class APIRequest {
       });
       const headers = {};
       res.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
-      let body = null;
+      // Read here, not when somebody asks. A body left unread on a server that
+      // closes the connection to end it (python -m http.server does) brings
+      // the whole process down with ERR_ASSERTION inside node, which is how
+      // seo.js and exposure.js wrote nothing at all for a local static build.
+      // Capped, because a probe can land on somebody's backup archive.
+      let body = "", failed = null;
+      try {
+        const reader = res.body && res.body.getReader();
+        const dec = new TextDecoder();
+        let n = 0;
+        while (reader) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          body += dec.decode(value, { stream: true });
+          n += value.length;
+          if (n > MAX_BODY) { await reader.cancel().catch(() => {}); break; }
+        }
+        body += dec.decode();
+      } catch (e) { failed = e; }
+      const text = async () => { if (failed) throw failed; return body; };
       return {
         status: () => res.status,
         headers: () => headers,
         url: () => res.url || url,
         ok: () => res.ok,
-        text: async () => (body === null ? (body = await res.text()) : body),
-        json: async () => JSON.parse(await res.text()),
+        text,
+        json: async () => JSON.parse(await text()),
       };
     } finally { clearTimeout(timer); }
   }

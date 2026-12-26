@@ -8,7 +8,7 @@ description: The small files a site is launched without and then nobody notices.
 ## Making the share card
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\launch-files\ogcard.py" <photo> <out.jpg> --logo <logo.png>
+python "${CLAUDE_SKILL_DIR}/../launch-files/ogcard.py" <photo> <out.jpg> --logo <logo.png>
 ```
 
 1200x630 from a photo the site already owns, with a gradient scrim so the logo
@@ -26,7 +26,7 @@ undo once Google has cached it.
 ## Check what is actually there first
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\launch-files\check.py" <domain> [<domain> ...]
+python "${CLAUDE_SKILL_DIR}/../launch-files/check.py" <domain> [<domain> ...]
 ```
 
 Reports favicon, robots.txt, llms.txt, sitemap.xml and og:image for each

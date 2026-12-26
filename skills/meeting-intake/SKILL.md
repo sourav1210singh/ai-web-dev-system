@@ -15,7 +15,7 @@ meeting.
 ## Start with the tool, not the transcript
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\meeting-intake\meeting.py" <video> \
+python "${CLAUDE_SKILL_DIR}/../meeting-intake/meeting.py" <video> \
   --transcript <file> --out "<project>\meeting-<date>" --every 90
 ```
 

@@ -150,7 +150,7 @@ a general reader; a technical audience takes 28 and 5, a social post 20 and 2.
 - A long piece leads with the answer in one to three lines, then the detail.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\copy-standards\copy.py" <file-or-url>
+python "${CLAUDE_SKILL_DIR}/../copy-standards/copy.py" <file-or-url>
 ```
 
 It reports defects (a dash in any of its five stored forms, an exclamation

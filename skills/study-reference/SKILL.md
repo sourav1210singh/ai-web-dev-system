@@ -14,7 +14,7 @@ Everything that makes a reference feel the way it does is a number, and all of
 those numbers can be read straight off the rendered page.
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\study-reference\study.js" <url> --out <project>\.claude-context\reference
+node "${CLAUDE_SKILL_DIR}/../study-reference/study.js" <url> --out <project>\.claude-context\reference
 ```
 
 Writes `spec.md`, `spec.json`, **`DESIGN.md`** and a screenshot per width.
@@ -32,7 +32,7 @@ Drop it in the project root and point the agent at it. To rebuild it from a
 study taken earlier, without opening a browser again:
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\study-reference\designmd.js" <out>\spec.json --name "Client"
+node "${CLAUDE_SKILL_DIR}/../study-reference/designmd.js" <out>\spec.json --name "Client"
 ```
 
 It describes the **widest** viewport that was studied, because a phone view has
@@ -51,8 +51,11 @@ This skill assumes somebody handed you a site to match. Often nobody has, and
 that is where a build goes generic: every value defensible, nothing memorable,
 because nothing set a standard.
 
-**Do not start building. Go and find three to five references first**, show
-them, and agree one direction. Where to look, what each source costs, which
+**Do not start building. Go and find three to five references first** and settle
+one direction. If the user is choosing with you, show them. If the request was
+one line and a link, choose yourself, say it in two lines and go on: waiting on
+somebody who has already said all they are going to say is how this step gets
+skipped. `web-build-standards/design-first.md` has the whole procedure. Where to look, what each source costs, which
 ones a browser can open and which ones refuse a fetch, and the licence on every
 component library worth shipping, are all in **`ui-sources.md`** beside this
 file. Two of those sources answer to an agent directly and need no account.

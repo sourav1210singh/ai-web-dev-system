@@ -15,11 +15,12 @@ something is broken, you report it.
 **1. Run the automated pass first.**
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\site-recon\recon.py" <domain> --out <project>\.claude-context\recon
+python "<site-recon skill folder>/recon.py" <domain> --out <project>\.claude-context\recon
 ```
 
-Read `recon.md` fully before doing anything else. Load the `site-recon` skill
-for what each finding means.
+The folder differs by machine. Find it once with Glob, `**/site-recon/recon.py`
+under the `.claude` folder in the home directory. `SKILL.md` beside it says what
+each finding means. Read `recon.md` fully before doing anything else.
 
 **2. Read the project's own history.** `.claude-context/CONTEXT-*.md` and
 `.claude-context/memory/` often already hold the answer, including credentials

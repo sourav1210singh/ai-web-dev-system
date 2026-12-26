@@ -87,7 +87,7 @@ or anything else visual, **a screenshot is the only evidence that counts**. A
 passing build, a green curl and a clean `git diff` do not clear it.
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\responsive-qa\rqa.js" <url> --out <project>\.claude-context\qa
+node "${CLAUDE_SKILL_DIR}/../responsive-qa/rqa.js" <url> --out <project>\.claude-context\qa
 ```
 
 Six widths, screenshots and measurements. For a single check, the browser
@@ -105,7 +105,7 @@ recording, a photograph, a design) is **rendered into images and opened**
 before a word is said about what is in it.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\verify-before-claiming\render.py" \
+python "${CLAUDE_SKILL_DIR}/../verify-before-claiming/render.py" \
   <file-or-url...> --out "<project>\rendered" --pages 12 --every 90
 ```
 
@@ -181,7 +181,7 @@ So for work that matters, hand the artifact to readers who were told nothing
 about it:
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\verify-before-claiming\review.py" \
+python "${CLAUDE_SKILL_DIR}/../verify-before-claiming/review.py" \
   --since-hours 4 --root "<project>" --out "<scratch>\review"
 ```
 

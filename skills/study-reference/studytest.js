@@ -181,6 +181,12 @@ ok("the same content, designed, counts nothing at all",
   (designed.iconRows || [1]).length === 0 && designed.centredHero === false,
   JSON.stringify(designed).slice(0, 200));
 
+const med = (dflt.view && dflt.view.tokens.media) || {};
+ok("counts how much of the page is picture, and its grounds",
+  typeof med.firstScreen === "number" && typeof med.wholePage === "number" &&
+  med.wholePage >= 0 && med.wholePage <= 1 && (med.grounds || []).length >= 1,
+  JSON.stringify(med));
+
 // the whole wire: what study.js wrote, judged by look.js
 const { judge } = require("../web-build-standards/look.js");
 const verdict = dflt.view ? judge(dflt.view) : [];

@@ -13,7 +13,7 @@ clients with the same kind of site are often on different stacks.
 1. Read the project's `.claude-context/memory/` and `CLIENT-LOG.md`.
 2. If the stack is still unclear, run the recon tool. It names the platform
    from the live site:
-   `python "C:\Claude-Code\.ai-system\skills\site-recon\recon.py" <domain>`
+   `python "${CLAUDE_SKILL_DIR}/../site-recon/recon.py" <domain>`
 3. Say which route you are taking and why, before starting.
 
 ## Route 1: Lovable
@@ -147,8 +147,9 @@ forgettable whichever route it took.
 
 If this is a new site, a new page or a redesign, find the references first:
 `study-reference/ui-sources.md` lists where to look, what each source costs,
-and the licence on anything you would ship. Agree one direction with the user,
-measure it, and only then start building on the route below.
+and the licence on anything you would ship. Settle one direction, with the
+user if they are choosing and by yourself if the request was one line and a
+link, measure it, and only then start building on the route below.
 
 ## The one rule across all three
 

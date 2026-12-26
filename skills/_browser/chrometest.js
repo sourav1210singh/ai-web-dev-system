@@ -338,6 +338,34 @@ function serve() {
       ok("a profile left behind by an earlier run is swept at the next launch",
          !fs.existsSync(decoy), decoy);
     }
+
+    // A server that ends a body by closing the connection, answered by a
+    // caller that only wants the status. It has to run in its own process:
+    // the failure is a crash inside node, not something a try can catch.
+    {
+      const { spawnSync } = require("child_process");
+      const script = `
+        const net = require("net");
+        const C = require(${JSON.stringify(path.join(__dirname, "chrome.js"))});
+        const s = net.createServer((k) => { k.on("error", () => {});
+          k.once("data", () => { k.write("HTTP/1.0 404 no\\r\\nContent-Type: text/html\\r\\n\\r\\n");
+            k.write("x".repeat(300000)); setTimeout(() => k.end("END"), 60); }); });
+        s.listen(0, "127.0.0.1", async () => {
+          const b = await C.launch({ headless: true });
+          const c = await b.newContext();
+          const u = "http://127.0.0.1:" + s.address().port + "/";
+          const st = [];
+          for (let i = 0; i < 6; i++) st.push((await c.request.get(u)).status());
+          await new Promise((r) => setTimeout(r, 400));
+          const t = await (await c.request.get(u)).text();
+          console.log(st.every((x) => x === 404) && t.length === 300003 && t.endsWith("END") ? "SURVIVED" : "WRONG");
+          await b.close(); process.exit(0);
+        });`;
+      const r = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 60000 });
+      ok("a server that closes to end its body does not bring the tool down",
+         /SURVIVED/.test(r.stdout), (r.stdout + r.stderr).slice(-160));
+    }
+
     server.close();
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* windows lock */ }
   }

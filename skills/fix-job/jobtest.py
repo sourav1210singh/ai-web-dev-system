@@ -657,6 +657,36 @@ def main():
        all(c in B["checks"] for c in ("responsive", "perf", "a11y")))
     ok("build checks what a stranger can read out of it",
        "exposure" in B["checks"] and "security" in B["checks"])
+    # Each of these printed "clean" on 26 Dec 2026 over a check that had seen
+    # nothing. The text is what the tools really wrote.
+    ok("a launch file check that reached nothing is not clean",
+       len(job.launch_problems("  favicon    unexpected HTTP 0\n"
+                               "  robots     could not be fetched")) == 2)
+    ok("a width that did not load is a blocker, not an empty result",
+       any(l.startswith("BLOCKER not measured") and "390px" in l
+           for l in job.rqa_problems({"counts": {}, "viewports": [
+               {"width": 390, "error": "net::ERR_CONTENT_DECODING_FAILED"}]})))
+    _p = ("MISSING - fix before this goes live:\n   - heading missing: X\n---\n"
+          "1 compared, 1 with missing content, 0 could not be compared")
+    ok("content parity reports what is missing",
+       job.parity_problems(_p) == ["- heading missing: X"])
+    ok("and silence from it is not a pass",
+       job.parity_problems("\nreport: x") == ["parity: did not run"])
+    ok("it is never asked to be quiet and then read",
+       '"--quiet"' not in io.open(job.__file__, encoding="utf-8").read())
+    ok("a page with something to convert and nothing counting it holds",
+       job.blockers({"analytics": ["BLOCKER: no analytics", "tags: 0"]})
+       == ["BLOCKER: no analytics"])
+    ok("build asks whether the page was designed, and whether the old one "
+       "survived", "look" in B["checks"] and "parity" in B["checks"])
+    ok("a page measured as a skeleton holds the build",
+       job.blockers({"look": job.look_problems({"major": 1, "findings": [
+           {"level": "MAJOR", "what": "reads as a skeleton", "detail": "x"},
+           {"level": "MINOR", "what": "small", "detail": "y"}]})})
+       == ["MAJOR: reads as a skeleton, x"])
+    ok("a look check that did not run is said, and does not hold it",
+       job.look_problems({"error": "no node"}) == ["look: no node"]
+       and not job.blockers({"look": ["look: no node"]}))
     ok("every check a build names is a check this file can actually run",
        all(c in job.CHECK_NAMES for c in B["checks"]),
        [c for c in B["checks"] if c not in job.CHECK_NAMES])

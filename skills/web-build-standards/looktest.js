@@ -18,7 +18,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { judge, hues, px } = require("./look.js");
+const { judge, hues, px, isFront } = require("./look.js");
 
 const RESULTS = [];
 const LOOK = path.join(__dirname, "look.js");
@@ -236,6 +236,46 @@ function main() {
     try { execFileSync(process.execPath, [LOOK, specPath], { stdio: "pipe" }); }
     catch (e) { code = e.status; }
     ok("a spec with no measured view exits 2, not clean", code === 2, code);
+
+    // The page scaffold.py writes, in the numbers study.js read off it. It
+    // had 0 majors until 26 Dec 2026, and it is the page people call simple.
+    const media = (first, whole, n) => ({ pieces: 9, firstScreen: first,
+      wholePage: whole,
+      grounds: tally(...["#fff", "#111", "#eee"].slice(0, n)) });
+    const starter = {
+      media: Object.assign(media(0, 0, 1), { pieces: 0 }), fonts: [],
+      sizes: tally("40px", "24px", "18px", "16px"),
+      type: { h1: { size: "40px", family: "system-ui" } },
+      documentHeight: 1288, viewport: { w: 1440, h: 900 } };
+    const plainMajor = (s) => judge(s.views[0], s.url)
+      .some((f) => f.level === "MAJOR" && /skeleton/.test(f.what));
+    ok("the starter page is called a skeleton", plainMajor(good({ tokens: starter })));
+    // agencyhabitat.com, the barest of the five good sites measured
+    const quiet = { media: media(0.478, 0.236, 2), fonts: ["X 400 normal"],
+      type: { h1: { size: "70px", family: "X" } },
+      documentHeight: 6390, viewport: { w: 1440, h: 900 } };
+    ok("a quiet, designed page is left alone",
+       !judge(good({ tokens: quiet }).views[0], "https://a.test/")
+         .some((f) => /plain page/.test(f.rule)));
+    ok("one bare signal is a choice, not a major",
+       !plainMajor(good({ tokens: Object.assign({}, quiet,
+                                               { media: media(0, 0.236, 2) }) })));
+    const inner = good({ tokens: starter });
+    inner.url = "https://example.test/contact.html";
+    ok("a short contact page is not judged as a front page", !plainMajor(inner));
+    ok("a language front page is still a front page",
+       isFront("https://a.test/en") && isFront("http://127.0.0.1:80/index.html") &&
+       !isFront("https://a.test/services"));
+    ok("a spec from before pictures were counted is judged as before",
+       !plainMajor(good()));
+    fs.writeFileSync(specPath, JSON.stringify(good({ tokens: starter })));
+    const outd = path.join(dir, "look");
+    code = 0;
+    try { execFileSync(process.execPath, [LOOK, "--out", outd, specPath], { stdio: "pipe" }); }
+    catch (e) { code = e.status; }
+    const wrote = JSON.parse(fs.readFileSync(path.join(outd, "look.json"), "utf8"));
+    ok("--out writes the proof file with the count the gate reads",
+       code === 1 && wrote.major >= 1, `${code} ${wrote.major}`);
 
     // A clean page has to say plainly that this is not the same as good.
     fs.writeFileSync(specPath, JSON.stringify(good()));

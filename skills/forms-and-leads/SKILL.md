@@ -53,7 +53,7 @@ instead of saying the form works.
 ## Will the mail authenticate at all
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\forms-and-leads\mail.py" <domain> \
+python "${CLAUDE_SKILL_DIR}/../forms-and-leads/mail.py" <domain> \
   --out <project>\.claude-context\qa\mail
 ```
 
@@ -129,7 +129,7 @@ Delivery is half of it. The other half is whether the client's reports show
 what happened, and a tag in the source is not a tag that fired.
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\forms-and-leads\analytics.js" <url> \
+node "${CLAUDE_SKILL_DIR}/../forms-and-leads/analytics.js" <url> \
   --out <project>\.claude-context\qa\analytics --consent
 ```
 

@@ -1,9 +1,34 @@
 ---
 name: web-build-standards
-description: The house defaults for every website built or changed here, with Lenis smooth scroll, motion, small-phone fixes, a hero that fits the screen, sections built from measured references, no AI-tell styling, SEO basics, forms that submit, and the security rules AI builders miss, such as row level security and no secret key in the browser. Ships a tested scaffold and the prompts for an AI builder. Apply without being asked on any new page, section or redesign. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "footer", "footer banao", "footer design", "reference site", "iske jaisa section", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", or any request that produces front-end output.
+description: The house defaults for every website built or changed here, with Lenis smooth scroll, motion, small-phone fixes, a hero that fits the screen, sections built from measured references, no AI-tell styling, SEO basics, forms that submit, and the security rules AI builders miss, such as row level security and no secret key in the browser. Ships a tested scaffold and the prompts for an AI builder. Use when given a link to redo, even in one line, and on any new page, section or redesign. Triggers on "website banao", "page banao", "landing page", "redesign", "section add karo", "footer", "footer banao", "footer design", "reference site", "iske jaisa section", "flat lag raha hai", "animation nahi hai", "build a site", "scaffold", "naya site shuru karo", "starter", "secure website banao", "AI se data na nikle", "code inject na kar sake", "hack na ho", "confidential data", "RLS", "lovable site secure karo", "redevelop", "revamp", "naya look", or any request that produces front-end output.
 ---
 
 # House build standards
+
+## A link and one line is a whole job
+
+"Redevelop this website" and a URL is the usual request, and it asks for a
+finished site: designed, built, checked. Not a first version with the rest
+offered afterwards. Do all of it in the one go:
+
+1. Read every page of the old site, and keep its facts, words and photographs.
+2. **Design before code.** Follow **`design-first.md`** beside this file: find
+   and measure three references yourself, then write `direction.md` with one
+   direction, a layout for each section and the one thing people will remember.
+3. Build every page from that file.
+4. Measure the look with `study.js` and `look.js` until there is no major, open
+   the full-page screenshots, name the five weakest things, fix them, repeat.
+5. Words and `origin.py`, SEO and launch files, `responsive-qa`,
+   `security-pass`, `production-ready` where there is source, the form.
+6. Hand over with what was checked, what it found, and what is still owed.
+
+The live site is not touched. Build beside it, in the project folder, and say
+which route would ship it. In a plugin install a hook holds the reply until the
+proof files exist; without the hook the list is yours to keep.
+
+The tools are in the folders beside this one. Where `design-first.md` says
+`<study-reference>`, that is `${CLAUDE_SKILL_DIR}/../study-reference`, and the
+same for the others.
 
 ## A route file is not private to its route
 
@@ -42,16 +67,22 @@ So the first step of any new site, page or redesign is not code:
    where, what each costs, which ones refuse a scraper, and the licence on
    every component library worth shipping. Two sources answer to an agent
    directly with no account.
-2. Show them and agree **one** direction. This is the user's call, not yours.
+2. Choose **one** direction. Where the user has named a taste or is choosing
+   with you, it is their call. On a one-line request it is yours: say it in two
+   lines and go on.
 3. Measure it with `study.js`, which writes `DESIGN.md`.
 4. Hand that file to the scaffold below with `--design`.
 
 Skipping to step 4 with no reference is how a page ends up defensible and dull.
 
-## Start from the scaffold rather than from nothing
+## Start from the scaffold for the wiring, never for the design
+
+The page it writes is three plain sections with no picture and no typeface of
+its own. That is on purpose, so it can carry any design, and it means the body
+is there to be replaced. Shipped as it is, `look.js` calls it a skeleton.
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\web-build-standards\scaffold.py" \
+python "${CLAUDE_SKILL_DIR}/../web-build-standards/scaffold.py" \
   <out-dir> --name "Business Name" --domain example.com [--design <DESIGN.md>]
 ```
 
@@ -488,6 +519,24 @@ so `look.js` reports each one as minor and only calls it major at three:
 | Emoji as icons | One line icon set, or none |
 | Everything in the hero on one centre line | Break one thing off it, or let a real picture of the product carry the screen |
 
+**The opposite failure is the plain page**, and it is the one people describe
+as "simple, nothing special". Nothing on it is wrong, because there is nothing
+on it. `look.js` counts these on a front page, and three together is a major:
+
+| Signal | Careful sites, measured | The starter page |
+|---|---|---|
+| Picture on the first screen | 41 to 100 percent of it | 0 |
+| Picture over the whole page | 24 to 87 percent | 0 |
+| A typeface that was chosen | always | system fallback |
+| Largest heading at 1440 | 44 to 88px | 40px |
+| Length | 6.5 to 13 screens | 1.4 |
+| Background colours | usually 2 to 4 | 1 |
+
+Measured on 26 December 2026 on auar.io, deltacafes.com, zenarate.com,
+agencyhabitat.com and linear.app. The limits in the tool sit well below these,
+so a quiet page passes. The answer to a major here is a design,
+`design-first.md` step 3, not a photograph dropped into the hero.
+
 **Swapping the violet for cream and a serif is not the fix.** Cream paper, a
 high-contrast serif and a terracotta accent is the second most recognised
 generated look, and it is where a model goes when told to avoid the first.
@@ -497,7 +546,8 @@ anything: what the product does and for whom, two or three words for its
 character, the real place or material it belongs to, the one or two moments that
 get the colour and the detail, and one small detail only this business would
 have. "Clean", "modern", "sleek" and "premium" are not allowed as the words,
-because they describe every template. Agree those lines with the user, then:
+because they describe every template. Show those lines to the user and, unless
+they are choosing with you, carry on:
 
 1. **Spacing**, because everything reads differently once the rhythm is right
 2. **Colour**
@@ -532,15 +582,15 @@ Every number above was stated here and measured on nothing. Point the same
 measurement at what you just built:
 
 ```bash
-node "C:\Claude-Code\.ai-system\skills\study-reference\study.js" <your-url> --out <project>\.claude-context\qa\look
-node "C:\Claude-Code\.ai-system\skills\web-build-standards\look.js" <project>\.claude-context\qa\look\spec.json
+node "${CLAUDE_SKILL_DIR}/../study-reference/study.js" <your-url> --out <project>\.claude-context\qa\look
+node "${CLAUDE_SKILL_DIR}/../web-build-standards/look.js" <project>\.claude-context\qa\look\spec.json --out <project>\.claude-context\qa\look
 ```
 
 It judges the widest view and every finding quotes the rule it came from, so
 it is a measurement and not an opinion: font sizes in play, shadow tiers,
 whether spacing sits on a base unit, whether one thing is allowed to shout,
 a purple to blue wash by hue rather than by name, the signals of the default
-page above, section rhythm, and from section 1 whether anything reveals on scroll or responds to hover. A major
+page and of the plain page above, section rhythm, and from section 1 whether anything reveals on scroll or responds to hover. A major
 exits non-zero, so it can gate a claim.
 
 **Two things it will not do.** It does not say the page is good. A clean run
@@ -784,6 +834,8 @@ components, and shared classes need combo classes rather than edits.
 
 ## Before saying a page is done
 
+0. `direction.md` was written before the page, and the page has been through at
+   least two rounds of its own five weakest things
 1. `responsive-qa` has run and its blockers and majors are fixed
 2. Scrolled with the mouse. It glides, sections reveal, hovers respond
 3. Hero fits the first screen at 390px and on a 900px-tall laptop

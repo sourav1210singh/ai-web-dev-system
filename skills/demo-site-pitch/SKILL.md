@@ -85,7 +85,7 @@ Use clearly marked placeholders instead, and list them for the client. See
 ## Pre-flight before pushing
 
 ```bash
-python "C:\Claude-Code\.ai-system\skills\demo-site-pitch\preflight.py" <project-dir>
+python "${CLAUDE_SKILL_DIR}/../demo-site-pitch/preflight.py" <project-dir>
 ```
 
 Checks `.gitignore` covers `node_modules` and `.env`, looks for anything that

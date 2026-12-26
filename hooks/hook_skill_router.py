@@ -46,6 +46,9 @@ INSTALLED = (os.path.join(PLUGIN_ROOT, "skills") if AS_PLUGIN
              else os.path.join(HOME, ".claude", "skills"))
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                      ".router-cache.json")
+# Written here when a whole site is asked for, read by hook_claim_gate.py.
+BUILD_STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           ".build-state.json")
 
 # Bump when the shape of a cached index changes, so an old cache written by
 # an older copy of this file is not trusted on its content key alone.
@@ -116,23 +119,27 @@ PLANS = [
       u"\u0935\u0947\u092c\u0938\u093e\u0907\u091f \u092c\u0928\u093e",
       u"\u0938\u093e\u0907\u091f \u092c\u0928\u093e",
       u"\u0930\u0940\u0921\u093f\u091c\u093e\u0907\u0928"],
-     "Building or rebuilding a site is one job. Run the steps in order and "
-     "start the next as soon as the one before is done, without being asked "
-     "in between.",
-     [("build-route", "where the site actually lives, written down"),
-      ("study-reference", "a reference measured into numbers, not guessed at"),
-      ("web-build-standards", "scaffold.py output, house defaults already met"),
-      ("copy-standards", "the words, checked for AI tells and empty sentences"),
-      ("copy-standards origin.py",
-       "qa/origin.json: nothing we wrote is already on another site, with the "
-       "client's old pages passed as --source"),
+     "Building or rebuilding a site is one job, and one line with a link is "
+     "enough of a brief for all of it. Run the steps in order and start the "
+     "next as soon as the one before is done, without being asked in between. "
+     "Given no reference and no direction, choose them yourself, say which in "
+     "one line and carry on.",
+     [("build-route", "where the site lives, and every page of the old one read"),
+      ("study-reference", "direction.md: three real sites found and measured, "
+       "one direction, a layout and a picture for each section"),
+      ("web-build-standards", "the whole site from direction.md, by "
+       "design-first.md. The scaffold is wiring, never the design"),
+      ("web-build-standards look.js", "look.json with 0 major, the full-page "
+       "screenshots opened, then at least one more design pass"),
+      ("copy-standards + origin.py",
+       "no AI tells, and origin.json: nothing we wrote is already on another "
+       "site, with the client's old pages passed as --source"),
       ("seo-complete + launch-files",
        "title, JSON-LD, sitemap, favicon.ico, robots.txt, og:image"),
-      ("responsive-qa", "qa/rqa.json AND its screenshots, opened and looked at"),
-      ("security-pass", "qa/security.json and qa/exposure.json"),
+      ("responsive-qa", "findings.json AND its screenshots, opened and looked at"),
+      ("security-pass", "security.json and exposure.json"),
       ("production-ready",
-       "qa/ready.json where there is source to read: the tier, and only the "
-       "items that tier needs"),
+       "ready.json where there is source to read: only what that tier needs"),
       ("forms-and-leads", "one real test submission that arrived"),
       ("fix-job --type build", "the gate, which refuses to close on a blocker")]),
 
@@ -143,7 +150,7 @@ PLANS = [
      [("fix-job --type golive", "job.json, with the gate open"),
       ("migration-parity", "every old page's content found on the new one"),
       ("launch-files", "each file carrying the LIVE domain, never a preview URL"),
-      ("responsive-qa", "qa/rqa.json and the screenshots"),
+      ("responsive-qa", "findings.json and the screenshots"),
       ("security-pass", "qa/security.json and qa/exposure.json"),
       ("rollback", "the way back, written down before the way forward")]),
 
@@ -157,10 +164,92 @@ PLANS = [
 ]
 
 
+# "Make this site again" in the words people type it in.
+#
+# The plan above was keyed to fixed phrases, and on 26 Dec 2026 the first real
+# use of the plugin on another account was "is website ko redeveloed karo" and
+# a link. Not one phrase matched, so the hook printed nothing, no chain was
+# started, and the page that came back was an ordinary one. A list of phrases
+# cannot hold every spelling, so this asks for two things near each other
+# instead: a word for doing it over, and a site or a link for it to be done to.
+_SITE = (r"(?:web\s?-?sites?|sites?|web\s?-?pages?|home\s?-?pages?|landing|"
+         r"https?://|www\.|"
+         u"\u0935\u0947\u092c\u0938\u093e\u0907\u091f|\u0938\u093e\u0907\u091f|\u092a\u0947\u091c)")
+_AGAIN = (r"(?:\bre-?\s?dev[a-z]*|\bre-?\s?des[a-z]*n[a-z]*|\bre-?build[a-z]*|"
+          r"\bre-?vamp[a-z]*|\bre-?make\b|\bre-?creat[a-z]*|\bmake-?\s?over\b|"
+          r"\bmoderni[sz]e\b|"
+          u"\u0930[\u0940\u093f]\\s?\u0921\u0947\u0935|\u0930[\u0940\u093f]\\s?\u0921\u093f\u091c)")
+_MAKE = (r"(?:\bbana(?:o|do|\s?do|\s?de|na|ni|kar|\s?ke)\b|\bbnao\b|\bbanwa[a-z]*|"
+         u"\u092c\u0928\u093e)")
+_NEW = (r"(?:\bna(?:ya|yi|ye|i)\b|\bnew\b|\bdo?u?bara\b|\b(?:phir|fir)\s?se\b|"
+        r"\b(?:better|modern|premium|ac+h+[aie])\b|"
+        u"\u0928\u092f\u093e|\u0928\u0908|\u0926\u094b\u092c\u093e\u0930\u093e|\u0926\u0941\u092c\u093e\u0930\u093e|\u092b\u093f\u0930 \u0938\u0947)")
+_REACH = 60
+_SITE, _AGAIN, _MAKE, _NEW = [re.compile(x, re.I)
+                              for x in (_SITE, _AGAIN, _MAKE, _NEW)]
+# A link is long and sits between the two words, so it is folded to its scheme
+# before the distance is measured.
+_LINK = re.compile(r"(https?://|www\.)\S+", re.I)
+
+
+def _together(text, *kinds):
+    """One of each kind within reach of the others, in any order.
+
+    Positions rather than one big pattern: a pattern that tries every order
+    with a gap between each is slow on a long pasted voice note, and this hook
+    runs on every prompt.
+    """
+    spots = [[m.start() for m in k.finditer(text)] for k in kinds]
+    if not all(spots):
+        return False
+    return any(all(any(abs(b - a) <= _REACH for b in other)
+                   for other in spots[1:]) for a in spots[0])
+
+
+def arm_gate(session, cwd):
+    """Tell the Stop hook that this session was asked for a whole site.
+
+    A plan is advice until something checks it, and advice is what the first
+    outside user got: a page, and "no, I will do it now" when asked whether
+    the rest had been done. hook_claim_gate.py reads this and holds the reply
+    until the proof files are there.
+    """
+    if not session:
+        return
+    try:
+        st = json.loads(io.open(BUILD_STATE, encoding="utf-8").read())
+    except Exception:
+        st = {}
+    t = time.time()
+    st = {k: v for k, v in st.items() if t - v.get("started", 0) < 3 * 86400}
+    st[session] = {"started": t, "cwd": cwd or "", "blocks": 0}
+    try:
+        io.open(BUILD_STATE, "w", encoding="utf-8").write(json.dumps(st))
+    except OSError:
+        pass
+
+
+def build_request(low):
+    t = _LINK.sub(r"\1", low)
+    return _together(t, _AGAIN, _SITE) or _together(t, _MAKE, _NEW, _SITE)
+
+
+# The phrases above that can only mean a whole site. "landing page" and
+# "redesign" on their own also turn up in small edits, and holding a one-line
+# fix to an eleven step chain is how a gate gets switched off.
+WHOLE_SITE = ["website banao", "site banao", "build a site", "build a website",
+              "website bana do", "site bana do",
+              u"\u0935\u0947\u092c\u0938\u093e\u0907\u091f \u092c\u0928\u093e"]
+
+
+def whole_site(low):
+    return build_request(low) or bool(hits(low, WHOLE_SITE))
+
+
 def plan_for(low):
     """The first plan whose words are in this request, or None."""
-    for keys, why, steps in PLANS:
-        if hits(low, [k.lower() for k in keys]):
+    for n, (keys, why, steps) in enumerate(PLANS):
+        if hits(low, [k.lower() for k in keys]) or (n == 0 and build_request(low)):
             return why, steps
     return None
 
@@ -223,6 +312,10 @@ NOT_A_PROMPT = (
     "<ci-monitor-event>",
     "This session is being continued from a previous conversation",
     "[Image: source:",
+    # A subagent's report arrives as a prompt. One that had built a site was
+    # read here as somebody asking for one, on 26 Dec 2026.
+    "Another Claude session sent a message:",
+    "<agent-message",
 )
 
 
@@ -283,7 +376,7 @@ def is_a_prompt(text):
     return len(rest.strip()) >= 3
 
 
-def read_prompt():
+def read_payload():
     # Read bytes and decode UTF-8 ourselves, which is correct whatever the
     # interpreter was launched with.
     #
@@ -299,7 +392,10 @@ def read_prompt():
         raw = sys.stdin.buffer.read().decode("utf-8", "replace")
     except Exception:
         raw = sys.stdin.read()
-    p = json.loads(raw) if raw.strip() else {}
+    return json.loads(raw) if raw.strip() else {}
+
+
+def prompt_of(p):
     return (p.get("prompt") or p.get("user_prompt") or
             (p.get("message") or {}).get("content") or "")
 
@@ -484,7 +580,8 @@ def drift():
 
 
 def main():
-    text = read_prompt()
+    payload = read_payload()
+    text = prompt_of(payload)
     if not isinstance(text, str) or len(text.strip()) < 3:
         sys.exit(0)
     if not is_a_prompt(text):
@@ -509,6 +606,8 @@ def main():
 
     lines = []
     plan = plan_for(low)
+    if plan and whole_site(low):
+        arm_gate(payload.get("session_id"), payload.get("cwd"))
     if plan:
         why, steps = plan
         lines.append(why)
